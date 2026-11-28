@@ -60,6 +60,18 @@ export default function BeforeDepartureScreen() {
       <View style={styles.top}>
         <TripTypeSwitch value={tripType} onChange={changeTripType} style={styles.switch} />
         <Pressable
+          onPress={() => router.push('/kart')}
+          accessibilityRole="button"
+          accessibilityLabel="Kart"
+          style={[styles.button, { borderColor: theme.border }]}>
+          <SymbolView
+            name={{ ios: 'map', android: 'map', web: 'map' }}
+            size={18}
+            tintColor={theme.text}
+            fallback={<Text style={{ color: theme.text, fontSize: 16 }}>▦</Text>}
+          />
+        </Pressable>
+        <Pressable
           onPress={() => router.push('/alternativer')}
           accessibilityRole="button"
           accessibilityLabel="Innstillinger"

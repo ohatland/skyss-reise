@@ -6,6 +6,12 @@ export const ENTUR_CLIENT_NAME = process.env.EXPO_PUBLIC_ENTUR_CLIENT_NAME ?? 'p
 
 export const ENTUR_JOURNEY_PLANNER_URL = 'https://api.entur.io/journey-planner/v3/graphql';
 
+/** Entur's service for where the vehicles are, with the delay they report. */
+export const ENTUR_VEHICLES_URL = 'https://api.entur.io/realtime/v2/vehicles/graphql';
+
+/** How often the map asks where the vehicles are. They report about every half minute. */
+export const MAP_REFRESH_INTERVAL_MS = 15_000;
+
 export const STOPS = {
   krokasskiftet: 'NSR:StopPlace:32541',
   birkelandsskiftet: 'NSR:StopPlace:58537',

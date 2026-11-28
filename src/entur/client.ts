@@ -20,10 +20,12 @@ interface GraphQLResponse<T> {
 export interface EnturQueryOptions {
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
+  /** Another of Entur's GraphQL services than the journey planner. */
+  url?: string;
 }
 
 /**
- * Runs one GraphQL query against Entur's journey planner.
+ * Runs one GraphQL query against Entur's journey planner, or the service given as `url`.
  * `operation` is a short name used in the log, so slow or failing calls can be told apart.
  */
 export async function enturQuery<T>(
@@ -37,7 +39,7 @@ export async function enturQuery<T>(
   let status: number | undefined;
 
   try {
-    const response = await doFetch(ENTUR_JOURNEY_PLANNER_URL, {
+    const response = await doFetch(options.url ?? ENTUR_JOURNEY_PLANNER_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
