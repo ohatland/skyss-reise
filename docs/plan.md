@@ -247,6 +247,105 @@ Ferdig når trafikkbildet for rv. 555 vises i appen og stemmer med faktiske pass
 - Visning på låseskjermen.
 - Automatisk gjenkjenning av buss og bytte med GPS.
 
+## Rutenettet: kartlegging i to runder
+
+Konsept foreslått av brukeren 28. november 2026, etter halvannen uke med appen i bruk. Ikke påbegynt. Fasene under er et forslag og skal godkjennes før noe bygges.
+
+### Hvorfor
+
+Brukerens ord: «jeg ser flere ganger at når jeg sitter på en buss og kan gå av flere steder, blir det i appen vist som helt forskjellige reiser, selv om det er å ta samme buss».
+
+Sjekket mot loggen samme dag. Merket fra om bord-skjermen 27. november 07:30 (brukeren satt på 410 mot Frieda Fasmer) viste åtte kort. Fem av dem var den samme 23E-avgangen 07:33 fra Frieda Fasmer, og skilte seg bare på hvor brukeren gikk av (Dolvik terminal, Sandslivegen eller Kokstadskiftet) og hva som kom etterpå. De tre andre var to 24-avganger og én til. Det brukeren opplever, er altså nettopp «samme buss, ulikt sted å gå av», ikke en feil i dataene fra Entur.
+
+Årsaken ligger i modellen: en etappe er et fast par av holdeplasser («23E fra Frieda Fasmer til Dolvik»), og et kort er ett siste kjøretøy. Appen vet ikke at 23E til Dolvik og 23E til Sandslivegen er samme buss som kjører videre. Kartleggingen arvet dette fra Enturs reiseforslag, som er ferdige reiser med faste byttepunkter.
+
+### Konseptet
+
+Brukerens ord: «vi kan prøve å ta kartleggingen i to runder, den første runden ser ikke appen på avgangstider, kun lag et vektorkart eller lignende av hvordan forskjellige bussruter går i terenget og hvilke tid de bruker, deretter vil jeg se på avgangstider langs de akuelle mulige kominasjonene vi har laget fra steg en».
+
+**Runde 1: rutenettet, uten avgangstider.** Appen henter fra Entur hvordan hver linje kjører: holdeplassene i rekkefølge for hver retning og variant, kjøretiden mellom dem etter ruten, og traseen i terrenget. Byttepunktene er holdeplasser der to linjer møtes eller ligger i gangavstand fra hverandre. En reise er da en rekke av linjer («410, så 23E, så 51»), ikke en rekke av faste etapper. Hvor brukeren bytter, er ikke en del av reisen, men noe appen velger.
+
+**Runde 2: avgangstidene langs kombinasjonene.** For hver linjerekke fra runde 1 slår appen opp avgangene og finner det beste byttepunktet akkurat nå. Går en buss forbi tre steder der neste linje kan tas, er det ett kort, og kortet viser stedet som gir best overgangstid.
+
+### Hva det gir
+
+- Samme buss er én reise, uansett hvor brukeren kan gå av.
+- Om bord kan appen si at brukeren bør bli sittende til et senere byttepunkt når det er blitt bedre.
+- Kartet kan tegne linjene, siden traseene er kjent.
+- Runde 1 trenger bare å kjøres ved ruteendring.
+
+### Det vanskelige
+
+- **Avgrensning.** Uten avgangstider finnes det svært mange linjerekker mellom hjem og jobb. Det trengs en regel for hvilke som er aktuelle, for eksempel høyst fem kjøretøy (som i dag) og en øvre grense for kjøretid målt mot den raskeste rekken.
+- **Varianter.** En linje kjører ikke samme trasé hele dagen, og noen avganger snur tidlig. Nettet må holde variantene fra hverandre.
+- **Sjeldne linjer.** En rekke som er rask etter kjøretid, kan ha to avganger i døgnet. Runde 2 avgjør om den er brukbar akkurat nå.
+- **Hva et kort er.** I dag er et kort ett siste kjøretøy. I den nye modellen må det avgjøres på nytt, se spørsmålene under.
+
+### Avgjort
+
+- Brukerens lagrede linjevalg og egne gangtider trenger ikke å overleve overgangen (28. november 2026: «mine linjevalg og gangtider trenger ikke å overleve»).
+- **Runde 1 avgrenser nettet, og runde 2 søker i avgangene i nettet** i stedet for å liste linjerekker. Brukeren ble spurt «Skal runde 1 avgrense nettet, og runde 2 søke i avgangene i stedet for å liste rekker?» og svarte: «Ja, søk i nettet» (28. november 2026), etter funnene i fase 1 under.
+- **Et kort er neste buss brukeren skal ta,** med den beste veien videre under. Brukeren ble spurt «Skal et kort være «neste buss du skal ta», med det beste videre under?» og svarte: «Ja, neste buss» (28. november 2026). De fem 23E-kortene fra 27. november blir da ett kort: 23E 07:33 fra Frieda Fasmer.
+
+### Forslag til faser
+
+1. **Utforsking.** Finne ut hva Entur gir om linjenes holdeplassrekkefølge, kjøretider, varianter og trasé, og hvor stort nettet blir for brukerens to adresser med ulike avgrensninger. Ingen endring i appen. Ferdig når tallene er lagt fram og avgrensningen er valgt.
+2. **Runde 1.** Bygge nettet og lagre det. Ferdig når linjerekkene mellom hjem og jobb kan listes, og de dekker alle reisene brukeren faktisk har tatt (fra loggen).
+3. **Runde 2 før avreise.** Ny motor for forsiden på nettet, kjørt ved siden av dagens motor. Ferdig når den gir like gode eller bedre kort enn dagens for de samme tidspunktene.
+4. **Runde 2 om bord.** Samme for om bord, med valg av byttepunkt underveis. Ferdig når merket fra 27. november ville gitt ett kort per neste buss i stedet for fem.
+5. **Bytte over.** Den gamle kartleggingen og de faste etappene fjernes, og skjermene for alternativer bygges om til å vise linjerekker.
+
+### Fase 1: funn fra utforskingen (28. november 2026)
+
+Gjort med skript mot Enturs reiseplanlegger, utenfor appen. Regnet for mandag 30. november 2026, fra Krokåsskiftet til jobbadressen, med holdeplasser innen 2 km fra jobben som mål, bytte til fots inntil 300 m, og ett minutt per bytte.
+
+**Entur gir det runde 1 trenger.**
+
+- Alle Skyss sine linjer med holdeplassrekkefølge for hver variant: 684 linjer og 4363 varianter, hentet på 10 sekunder (15 MB). Feltet er `line.journeyPatterns.quays`.
+- Traseen i terrenget finnes (`pointsOnLink`), men er ikke hentet ennå.
+- Kjøretider finnes bare som rutetider for en konkret avgang (`serviceJourney.passingTimes`). Én avgang per variant, for de 648 variantene i Bergensområdet som kjører den dagen, tok 12 sekunder.
+- Linjene har få varianter: 2 til 8 for linjene brukeren bruker.
+
+**Nettet dekker reisene brukeren har tatt.** Loggen viser 410, 24, 50E, 400, 23E, 57, 53, 56 og 1. Alle rekkene som ble prøvd, finnes i nettet.
+
+**Raskeste rekke uten ventetid er 41 minutter:** 410, 23E, 51, 57. De ti raskeste går alle via 23E.
+
+**Men 23E har fire avganger i døgnet.** Til sammenligning har 400 hundre, 50E 112 og linje 1 339. Kjøretid alene sier altså lite om hva som er brukbart.
+
+**Antall linjerekker vokser fort med grensen:**
+
+| Høyst kjøretøy | Innen 1,35 × raskeste (55 min) | 1,5 × (61 min) | 2,0 × (81 min) |
+|---|---|---|---|
+| 2 | 1 | 1 | 7 |
+| 3 | 18 | 33 | 208 |
+| 4 | 229 | 598 | 5083 |
+
+Med fire kjøretøy og 2,0 × er det 86 ulike linjer; med 2,25 × er det 93 linjer, 10 621 rekker og 1705 holdeplasser.
+
+**Reisene via sentrum ligger langt ute.** 400 så 50E er 86 minutter uten ventetid, altså 2,1 × raskeste, og 400 så linje 1 er 90 minutter. Det er reiser brukeren har lagret og bruker når ekspressene ikke går. En grense som tar dem med, tar også med over ti tusen rekker.
+
+**Hva det betyr for konseptet.**
+
+- Å liste linjerekker og slå opp avganger for hver av dem, slik konseptet først ble beskrevet, går ikke: det er for mange rekker så snart reisene via sentrum skal med.
+- Runde 1 bør i stedet avgrense *nettet*: hvilke linjer og holdeplasser som er med. Runde 2 søker da i nettets avganger etter den reisen som er tidligst fremme for hver neste buss, uten å gå veien om ferdige rekker.
+- Det krever at runde 2 har rutetidene for hele nettet. De kan hentes én gang i døgnet, og sanntid bare for bussene som inngår i reisene som vises. Hvor mye data det er, og hvor raskt telefonen søker i det, er ikke målt.
+- Ikke sett på: tog (Vy) og gangtid fra dør til holdeplass hjemme. Tallet for avganger per døgn er talt per linje for begge retninger.
+
+**Målt etterpå: datamengde og søketid for runde 2.**
+
+- Rutetidene for et helt døgn for de 93 linjene: 6335 avganger og 156 000 passeringer. Enturs svar er 24,8 MB og tok 10,5 sekunder å hente fra utviklingsmaskinen. Pakket sammen til det appen trenger, er det 2,9 MB (0,7 MB komprimert).
+- Ett søk etter tidligste ankomst fra Krokåsskiftet til jobben, i JavaScript på utviklingsmaskinen: 0,4 millisekunder. Å lese inn dataene tok 10 ms og å bygge søkestrukturen 45 ms. Telefonen er tregere, men det er god margin; dagens motor bruker 300–500 ms per oppdatering på telefonen.
+- Søket fant reisene brukeren kjenner, og noen han ikke har lagret: 06:00 gir 410, 23E, 50E, 57 med ankomst 07:02; 07:30 gir 410 til Møhlenpris, 50E, 57 med ankomst 08:52; 06:30 gir en rekke via 460E, 600 og 53.
+- Det tunge er nedlastingen, ikke søket. 25 MB i døgnet over mobilnett er mye. Den bør hentes på trådløst nett, sjeldnere enn daglig der ruten ikke er endret, eller i mindre biter. Ikke avgjort.
+- Søket i målingen bruker bare rutetider. Sanntid, regelen om ett minutt på hvert bytte og kort per neste buss er ikke med.
+
+**Forslag til avgrensning, ikke godkjent:** alle linjer som inngår i en rekke med høyst fire kjøretøy og høyst 2,25 × raskeste kjøretid (93 linjer). Da er alt brukeren har reist med, og det han har lagret.
+
+### Åpne spørsmål til brukeren
+
+- Skal appen vise hvor du bør gå av som en del av kortet, eller først når du nærmer deg?
+- Skal du selv kunne velge bort linjerekker, slik du i dag velger alternativer, eller skal appen bare vise det som er raskt nok?
+
 ## Modeller og økter for videre arbeid
 
 Lagt til 13. november 2026. Appen selv bruker ingen AI-modell. Dette gjelder hvilken Claude-modell som brukes til å utvikle den i Claude Code.
