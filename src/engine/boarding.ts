@@ -89,3 +89,26 @@ export function boardingChoices(
     }))
     .filter((one) => one.choices.length > 0);
 }
+
+/**
+ * For each stop the traveller gets off at, by name, the names of the stops
+ * they board at next: the stop itself, and the ones the paths walk to from it.
+ * A change is often between two stop places with different names, such as
+ * the two sides of a road, and a traveller who waits at the one may board at the other.
+ */
+export function stopsToBoardFrom(paths: TripPath[]): Record<string, string[]> {
+  const next = new Map<string, Set<string>>();
+  for (const path of paths) {
+    let alighted: string | null = null;
+    for (const leg of path.legs) {
+      if (leg.kind !== 'transit') continue;
+      if (alighted !== null) {
+        const names = next.get(alighted) ?? new Set([alighted]);
+        names.add(leg.from.name);
+        next.set(alighted, names);
+      }
+      alighted = leg.to.name;
+    }
+  }
+  return Object.fromEntries([...next].map(([name, names]) => [name, [...names]]));
+}

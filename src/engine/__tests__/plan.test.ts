@@ -3,6 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { formatClock } from '@/core/time';
 import { formatMargin } from '@/core/transfer';
 import { at, journey, ride, stop, transferWalk, walk } from '@/engine/__fixtures__/calls';
+import { stopsToBoardFrom } from '@/engine/boarding';
+import type { TripPath } from '@/engine/paths';
 import { tripPaths } from '@/engine/paths';
 import { callsNeeded, planFromCalls, planTrips } from '@/engine/plan';
 import type { TransferMemory } from '@/engine/transfers';
@@ -354,8 +356,23 @@ describe('planFromCalls', () => {
 
   it('gives nothing without calls or without paths', () => {
     const nothing = { shown: [], hidden: [], left: [], boarding: [], boardingEverywhere: [], memory: { seen: [], removed: [] } };
-    expect(planFromCalls(tripPaths(routes, 'toWork'), [], routes, new Date(at('07:00')))).toEqual(nothing);
-    expect(planFromCalls([], morning, routes, new Date(at('07:00')))).toEqual(nothing);
+    // Where the paths change says nothing about the calls, so it is there without them.
+    expect(planFromCalls(tripPaths(routes, 'toWork'), [], routes, new Date(at('07:00')))).toMatchObject(nothing);
+    expect(planFromCalls([], morning, routes, new Date(at('07:00')))).toEqual({ ...nothing, boardFrom: {} });
+  });
+
+  it('tells which stops the traveller boards at after getting off at one: itself and the ones walked to', () => {
+    const stopA = { id: 'a', name: 'Frieda Fasmer rv. 555' };
+    const stopB = { id: 'b', name: 'Frieda Fasmer' };
+    const transit = (from: { id: string; name: string }, to: { id: string; name: string }, line: string) => ({ kind: 'transit' as const, from, to, lines: [line] });
+    const paths = [
+      { legs: [transit({ id: 'h', name: 'Krokåsskiftet' }, stopA, '410'), transit(stopA, { id: 'd', name: 'Dolvik terminal' }, '23E')], legsToAddress: 0 },
+      {
+        legs: [transit({ id: 'h', name: 'Krokåsskiftet' }, stopA, '410'), { kind: 'walk' as const, from: stopA, to: stopB, seconds: 120 }, transit(stopB, { id: 's', name: 'Sandeide terminal' }, '24')],
+        legsToAddress: 0,
+      },
+    ];
+    expect(stopsToBoardFrom(paths as unknown as TripPath[])).toEqual({ 'Frieda Fasmer rv. 555': ['Frieda Fasmer rv. 555', 'Frieda Fasmer'] });
   });
 });
 

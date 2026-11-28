@@ -26,7 +26,9 @@ export default function BoardingPickerScreen() {
   const tripType: TripTypeId = params.tripType === 'toWork' || params.tripType === 'fromWork' ? params.tripType : defaultTripType(new Date());
   const { plan, noRoutes, failed, refresh } = useTripPlan(tripType);
   const waitingAt = typeof params.stop === 'string' && params.stop ? params.stop : null;
-  const stops = waitingAt ? (plan?.boardingEverywhere ?? []).filter((one) => one.stop.name === waitingAt) : (plan?.boarding ?? []);
+  // Waiting at a stop, the buses from the stops the alternatives walk to from there are listed too.
+  const near = waitingAt ? (plan?.boardFrom[waitingAt] ?? [waitingAt]) : [];
+  const stops = waitingAt ? (plan?.boardingEverywhere ?? []).filter((one) => near.includes(one.stop.name)) : (plan?.boarding ?? []);
 
   const board = (choice: BoardingChoice) => {
     // Waiting in a trip that is going, the trip goes on with the vehicle picked. Otherwise a new trip starts.

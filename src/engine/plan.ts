@@ -1,6 +1,6 @@
 import type { EnturQueryOptions } from '@/entur/client';
 import { fetchLineIds, fetchStopCalls, type StopCall } from '@/entur/calls';
-import { boardingChoices, type BoardingStop } from '@/engine/boarding';
+import { boardingChoices, stopsToBoardFrom, type BoardingStop } from '@/engine/boarding';
 import { tripPaths, type TripPath } from '@/engine/paths';
 import { groupCallsByStop, ridesOnLeg, type Ride } from '@/engine/rides';
 import { PLAN_MIN_MARGIN_SECONDS } from '@/core/transfer';
@@ -43,6 +43,8 @@ export interface TripPlan {
   boarding: BoardingStop[];
   /** The same for every stop the alternatives ride from, for a traveller who waits at one where they change. */
   boardingEverywhere: BoardingStop[];
+  /** For each stop got off at, by name, the names of the stops boarded at next: itself and its neighbours. */
+  boardFrom: Record<string, string[]>;
   /** What to remember for the next plan of this trip type, so that cards do not come and go. */
   memory: TransferMemory;
 }
@@ -108,7 +110,7 @@ export function planFromCalls(
   routes: Pick<SavedRoutes, 'transferWalks' | 'walkOverrides'>,
   now: Date,
   memory: TransferMemory | null = null,
-): CardSelection & { left: TripCard[]; boarding: BoardingStop[]; boardingEverywhere: BoardingStop[]; memory: TransferMemory } {
+): CardSelection & { left: TripCard[]; boarding: BoardingStop[]; boardingEverywhere: BoardingStop[]; boardFrom: Record<string, string[]>; memory: TransferMemory } {
   const walks = walkLookup(routes);
   const rides = ridesLookup(calls);
   const transfers = transfersThatMayBeCaught(memory ?? NO_TRANSFERS);
@@ -140,6 +142,7 @@ export function planFromCalls(
     left,
     boarding: boardingChoices(paths, rides, now, JUST_LEFT_SECONDS),
     boardingEverywhere: boardingChoices(paths, rides, now, JUST_LEFT_SECONDS, true),
+    boardFrom: stopsToBoardFrom(paths),
     memory: { seen: [...new Set(ranked.flatMap(transfersOf))], removed: transfers.removed() },
   };
 }
@@ -186,7 +189,7 @@ export async function planTrips(tripType: TripTypeId, now: Date = new Date(), de
   const ids = await lineIdsFor(lines, deps.entur ?? {});
   // From a little before now, so that the vehicles that have just left are among the calls.
   const calls = await fetchStopCalls(stopPlaceIds, ids, new Date(now.getTime() - JUST_LEFT_SECONDS * 1000), deps.entur);
-  const { shown, hidden, left, boarding, boardingEverywhere, memory } = planFromCalls(paths, calls, routes, now, deps.memory);
+  const { shown, hidden, left, boarding, boardingEverywhere, boardFrom, memory } = planFromCalls(paths, calls, routes, now, deps.memory);
 
   log.event('trips_planned', {
     tripType,
@@ -200,5 +203,5 @@ export async function planTrips(tripType: TripTypeId, now: Date = new Date(), de
     trips: [...shown, ...hidden].reduce((sum, card) => sum + 1 + card.alternatives.length, 0),
     ms: Date.now() - started,
   });
-  return { tripType, at: now.toISOString(), trips: shown, hidden, left, boarding, boardingEverywhere, memory };
+  return { tripType, at: now.toISOString(), trips: shown, hidden, left, boarding, boardingEverywhere, boardFrom, memory };
 }
