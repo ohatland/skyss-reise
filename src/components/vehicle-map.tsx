@@ -1,10 +1,10 @@
 import { useForegroundPermissions } from 'expo-location';
 import { useEffect, useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 
 import { Colors, FontSize } from '@/constants/theme';
-import { delayBadge, delayStatus, headingOffset, markerText, regionAround } from '@/core/map';
+import { delayBadge, delayStatus, headingDegrees, markerText, regionAround } from '@/core/map';
 import type { MarginStatus } from '@/core/transfer';
 import type { StopLocation, VehiclePosition } from '@/entur/vehicles';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -18,8 +18,8 @@ export interface VehicleMapProps {
 
 /**
  * The marker colours are the same in light and dark, so that a bus stands out
- * from the map whatever is under it: the line number white on dark with a
- * white edge, and the delay in a badge of its own in the colour of the delay.
+ * from the map whatever is under it: a disc in the colour of the delay with a
+ * white edge, and the line number white on dark beside it.
  */
 const FILL: Record<MarginStatus, string> = {
   good: Colors.light.marginGood,
@@ -27,7 +27,7 @@ const FILL: Record<MarginStatus, string> = {
   missed: Colors.light.marginMissed,
 };
 
-/** The map: the stops as small dots, each bus as a filled label with its line and delay, and the traveller. */
+/** The map: the stops as small dots, each bus as a disc with a label for its line and delay, and the traveller. */
 export function VehicleMap({ vehicles, stops, selectedId, onSelect }: VehicleMapProps) {
   const scheme = useColorScheme();
   const [permission, request] = useForegroundPermissions();
@@ -66,6 +66,7 @@ export function VehicleMap({ vehicles, stops, selectedId, onSelect }: VehicleMap
             // The text is part of the key, so that the label is drawn again when the delay changes.
             key={`${vehicle.vehicleId}|${markerText(vehicle.line, vehicle.delaySeconds)}|${Math.round((vehicle.bearing ?? -1) / 15)}|${selected}`}
             coordinate={vehicle}
+            // Android and Google Maps pin the marker by this; Apple Maps always pins it by its middle.
             anchor={{ x: 0.5, y: 0.5 }}
             tracksViewChanges={false}
             zIndex={selected ? 2 : 1}
@@ -82,80 +83,88 @@ export function VehicleMap({ vehicles, stops, selectedId, onSelect }: VehicleMap
   );
 }
 
-/** The marker is drawn in a square with room for the arrow around the line number. */
-const MARKER_SIZE = 64;
-const ARROW_RADIUS = 24;
+/**
+ * The disc is what is pinned to the position of the bus, and the label hangs
+ * beside it. On iPhone the marker is no larger than the disc, and the label is
+ * drawn outside it: the map library places a marker by the middle of its
+ * frame and gets a frame that changes size wrong (react-native-maps issue
+ * 5965), so the frame is small and never changes. Android draws only what is
+ * inside the frame, so there it is as wide to the left of the disc as to the
+ * right, which keeps the disc in the middle.
+ */
+const DISC_SIZE = 26;
+const BOX_SIZE = 30;
+const LABEL_HEIGHT = 20;
+const LABEL_ROOM = Platform.OS === 'ios' ? 0 : 72;
+const BOX_WIDTH = BOX_SIZE + 2 * LABEL_ROOM;
+
+/** The delay in the label, light enough to read on the dark label. */
+const LABEL_DELAY: Record<MarginStatus, string> = { good: '#ffffff', tight: '#fac775', missed: '#f09595' };
 
 /**
- * One bus: its line number in the middle, an arrow on the side it is heading
- * towards, and the delay as a badge of its own at the top right, so that the
- * two numbers are not read as one.
+ * One bus: a disc in the colour of its delay with an arrow for the way it is
+ * heading, and a label beside it with the line number and the delay.
  */
 function BusMarker({ vehicle, selected }: { vehicle: VehiclePosition; selected: boolean }) {
-  const heading = headingOffset(vehicle.bearing, ARROW_RADIUS);
+  const degrees = headingDegrees(vehicle.bearing);
   const badge = delayBadge(vehicle.delaySeconds);
+  const status = delayStatus(vehicle.delaySeconds);
   return (
-    <View style={styles.marker}>
-      {heading && (
-        <View
-          style={[
-            styles.arrow,
-            { left: MARKER_SIZE / 2 + heading.x - 7, top: MARKER_SIZE / 2 + heading.y - 7, transform: [{ rotate: `${heading.degrees}deg` }] },
-          ]}
-        />
-      )}
-      <View style={[styles.bus, selected && styles.selected]}>
-        <Text style={styles.busText}>{vehicle.line}</Text>
+    // Not collapsable: the map library sizes the marker by its first native view, which must be this one.
+    <View style={styles.marker} collapsable={false}>
+      <View style={[styles.label, selected && styles.selected]}>
+        <Text style={styles.labelText} numberOfLines={1}>
+          {vehicle.line}
+          {badge && <Text style={{ color: LABEL_DELAY[status] }}> {badge}</Text>}
+        </Text>
       </View>
-      {badge && (
-        <View style={[styles.badge, { backgroundColor: FILL[delayStatus(vehicle.delaySeconds)] }]}>
-          <Text style={styles.badgeText}>{badge}</Text>
-        </View>
-      )}
+      <View style={[styles.disc, { backgroundColor: FILL[status] }, selected && styles.selected]}>
+        {degrees !== null && <View style={[styles.arrow, { transform: [{ rotate: `${degrees}deg` }] }]} />}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  marker: { width: MARKER_SIZE, height: MARKER_SIZE, alignItems: 'center', justifyContent: 'center' },
-  // A triangle pointing up, turned to the bearing: dark with the same edge colour as the number.
-  arrow: {
+  marker: { width: BOX_WIDTH, height: BOX_SIZE },
+  disc: {
     position: 'absolute',
-    width: 0,
-    height: 0,
-    borderLeftWidth: 7,
-    borderRightWidth: 7,
-    borderBottomWidth: 14,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    borderBottomColor: '#1f1f1e',
-  },
-  badge: {
-    position: 'absolute',
-    top: 6,
-    right: 0,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderColor: '#ffffff',
-  },
-  badgeText: { color: '#ffffff', fontSize: FontSize.label, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  map: { flex: 1 },
-  stop: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#ffffff', borderWidth: 3, borderColor: '#1f1f1e' },
-  bus: {
-    paddingVertical: 3,
-    paddingHorizontal: 8,
-    borderRadius: 12,
+    left: (BOX_WIDTH - DISC_SIZE) / 2,
+    top: (BOX_SIZE - DISC_SIZE) / 2,
+    width: DISC_SIZE,
+    height: DISC_SIZE,
+    borderRadius: DISC_SIZE / 2,
     borderWidth: 2,
     borderColor: '#ffffff',
-    backgroundColor: '#1f1f1e',
-    shadowColor: '#000000',
-    shadowOpacity: 0.35,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  selected: { borderColor: '#378add', borderWidth: 3 },
-  busText: { color: '#ffffff', fontSize: FontSize.body, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  // A white triangle pointing up, turned to the bearing. Lifted a little, so that it turns about its own middle.
+  arrow: {
+    width: 0,
+    height: 0,
+    marginBottom: 2,
+    borderLeftWidth: 5.5,
+    borderRightWidth: 5.5,
+    borderBottomWidth: 12,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderBottomColor: '#ffffff',
+  },
+  label: {
+    position: 'absolute',
+    left: (BOX_WIDTH + DISC_SIZE) / 2 + 1,
+    top: (BOX_SIZE - LABEL_HEIGHT) / 2,
+    height: LABEL_HEIGHT,
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: '#ffffff',
+    backgroundColor: '#1f1f1e',
+  },
+  labelText: { color: '#ffffff', fontSize: FontSize.label, lineHeight: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  selected: { borderColor: '#378add' },
+  map: { flex: 1 },
+  stop: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#ffffff', borderWidth: 3, borderColor: '#1f1f1e' },
 });

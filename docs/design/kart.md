@@ -29,7 +29,18 @@ Brukerens ord: «i kartet som viser busser vil jeg skille forsinkelsen bedre fra
 - **En pil viser retningen** bussen kjører, på den siden av merket den er på vei mot. Retningen er den bussen selv melder.
 - Navnet på hvor ruten går, står fortsatt i raden under kartet når bussen er valgt. *Mitt valg:* pil i stedet for navn på kartet, siden navn på hver buss ville dekket kartet.
 
-Ikke sett på telefon.
+Sett på telefonen 29. november, og endret igjen (se under).
+
+## Endret 29. november 2026: skive med merkelapp
+
+Brukerens ord: «den sorte pilen er vanskelig å se, og tallet med forsinkelsen kan dekke over pilen, og senterpunktet på kart markøren er feil, markøren flytter seg relativt til kartet når jeg zoomer inn og ut». Tre alternativer ble skissert (todelt pille, dråpe, skive med merkelapp), og brukeren valgte skiven: «senter anker skal være på skiven, teksten med nr og forsinkelse behandler vi som en label».
+
+- **Skiven er bussens posisjon.** Den er farget etter forsinkelsen (grønn, gul, rød) med hvit kant, og har en hvit pil som peker den veien bussen kjører. En buss som ikke melder retning, har skive uten pil.
+- **Merkelappen henger til høyre for skiven** og påvirker ikke hvor markøren sitter: linjenummeret hvitt på mørkt, og forsinkelsen etter det i lys gul eller lys rød («600 +2»). En buss i rute har bare linjenummeret.
+- **Senterpunktet.** På iPhone fester kartbiblioteket markøren etter midten av rammen dens, og regner rammen feil når den endrer størrelse (react-native-maps, sak 5965 og 5918, begge åpne). Derfor er rammen på iPhone bare så stor som skiven og endrer seg aldri, og merkelappen tegnes utenfor rammen. På Android er rammen like bred til venstre som til høyre for skiven.
+- Bare skiven kan trykkes på iPhone, ikke merkelappen.
+
+Ikke sett på telefon. Om markøren fortsatt flytter seg ved zoom, er ikke kjent: feilen i biblioteket har ingen bekreftet omvei.
 
 ## Hvor tallene kommer fra
 

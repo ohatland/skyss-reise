@@ -1,4 +1,4 @@
-import { DEFAULT_REGION, delayBadge, delayStatus, delayText, headingOffset, markerText, regionAround } from '@/core/map';
+import { DEFAULT_REGION, delayBadge, delayStatus, delayText, headingDegrees, markerText, regionAround } from '@/core/map';
 
 describe('delayText', () => {
   it.each([
@@ -28,21 +28,17 @@ describe('delayBadge', () => {
   });
 });
 
-describe('headingOffset', () => {
-  it('puts the arrow on the side the bus is heading towards', () => {
-    expect(headingOffset(0, 24)).toMatchObject({ x: 0, y: -24, degrees: 0 });
-    const east = headingOffset(90, 24)!;
-    expect(east.x).toBeCloseTo(24);
-    expect(east.y).toBeCloseTo(0);
-    const south = headingOffset(540, 24)!;
-    expect(south.y).toBeCloseTo(24);
-    expect(south.degrees).toBe(180);
-    expect(headingOffset(-90, 24)!.x).toBeCloseTo(-24);
+describe('headingDegrees', () => {
+  it('gives the bearing as a compass bearing from 0 up to 360', () => {
+    expect(headingDegrees(0)).toBe(0);
+    expect(headingDegrees(90)).toBe(90);
+    expect(headingDegrees(540)).toBe(180);
+    expect(headingDegrees(-90)).toBe(270);
   });
 
   it('is nothing for a bus that does not tell which way it is heading', () => {
-    expect(headingOffset(null, 24)).toBeNull();
-    expect(headingOffset(Number.NaN, 24)).toBeNull();
+    expect(headingDegrees(null)).toBeNull();
+    expect(headingDegrees(Number.NaN)).toBeNull();
   });
 });
 
