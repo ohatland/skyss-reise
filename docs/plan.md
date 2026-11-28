@@ -285,6 +285,8 @@ Brukerens ord: «vi kan prøve å ta kartleggingen i to runder, den første rund
 
 - Brukerens lagrede linjevalg og egne gangtider trenger ikke å overleve overgangen (28. november 2026: «mine linjevalg og gangtider trenger ikke å overleve»).
 - **Runde 1 avgrenser nettet, og runde 2 søker i avgangene i nettet** i stedet for å liste linjerekker. Brukeren ble spurt «Skal runde 1 avgrense nettet, og runde 2 søke i avgangene i stedet for å liste rekker?» og svarte: «Ja, søk i nettet» (28. november 2026), etter funnene i fase 1 under.
+- **Gangtid mellom plattformer på samme holdeplass regnes ikke.** Brukeren 28. november 2026: «gangtid mellom plattformer er svært liten, det trenger vi ikke ta hensyn til». Nettet holder seg derfor til holdeplasser, og et bytte på samme holdeplass koster bare minstetiden for et bytte.
+- **Gange ved bytte regnes ikke inn i reisen, men vises.** Brukeren 28. november 2026, etter sammenligningen i fase 3: «problemet med enturs gangtid, er at når jeg har dårlig tid løper jeg og forflytter meg mye raskere enn tiden til entur oppgir, jeg vil ha reisekalkulasjonen ikke skal telle med gange, men at gangtid skal vises i liten skrift på overgangstiden». På Møhlenpris bruker han ca. 40 sekunder når han løper, mot Enturs 152. Overgangstiden er dermed hele tiden fra bussen er fremme til neste går, og gangtiden står ved siden av som opplysning. Visningen ble godkjent samme kveld: gangtiden står i liten skrift under overgangstiden, med et ikon av en person som går i stedet for ordet («ja, vis det slik, men i stedet for teksten gange, bruk et ikon av en person som går»), og blir gul når den er lengre enn overgangstiden. Gange mellom to ulike holdeplasser regnes fortsatt inn. Søket i nettet regner allerede slik. Dagens motor trekker fortsatt gangen fra; å endre den berører 72 tester og er ikke gjort.
 - **Et kort er neste buss brukeren skal ta,** med den beste veien videre under. Brukeren ble spurt «Skal et kort være «neste buss du skal ta», med det beste videre under?» og svarte: «Ja, neste buss» (28. november 2026). De fem 23E-kortene fra 27. november blir da ett kort: 23E 07:33 fra Frieda Fasmer.
 
 ### Forslag til faser
@@ -356,6 +358,34 @@ Kjørt mot Entur fra utviklingsmaskinen: 94 linjer, 510 varianter, 1770 holdepla
 Underveis: Enturs søk etter holdeplasser i et område mangler omtrent hundre av holdeplassene linjene faktisk stopper på rundt Bergen. Med det søket ble nettet 69 linjer. Posisjonene hentes derfor sammen med linjene.
 
 Ikke gjort: traseene i terrenget (`pointsOnLink`), tog er hentet men ikke sett på, gangtid fra døren hjemme, og bygging på telefonen er ikke prøvd. Enturs egne gangtider er ikke brukt; gange er regnet fra luftlinje.
+
+### Fase 3: status 28. november 2026
+
+Påbegynt, på grenen `fase-3-sok`. Bygget: søket i nettet etter rutetid, og en sammenligning med dagens motor. Forsiden bruker fortsatt dagens motor.
+
+- `src/network/timetable.ts`: `fetchTimetable` henter et døgns rutetider for nettets linjer (holdeplassene én gang per variant, én avgangstid per holdeplass).
+- `src/network/search.ts`: `nextBusCards` gir ett kort per buss brukeren kan gå på den neste timen, hvert med veien videre som er tidligst fremme. Søket går én gang gjennom avgangene i rekkefølge. Et bytte krever minst ett minutt, etter gange inntil 300 m til en annen holdeplass. `worthShowing` setter til side kort som et annet kort slår, som på forsiden.
+- `src/network/compare.ts` og knappen «Sammenlign med dagens motor» på Rutenett-skjermen kjører begge motorene på samme tidspunkt. Dagens motor måles på kortene der hvert bytte har minst ett minutt, siden søket ikke tar knappere bytter.
+
+Sammenligning for mandag 30. november, etter rutetid, tidligst fremme:
+
+| Til jobb | Dagens | Nettet | | Fra jobb | Dagens | Nettet |
+|---|---|---|---|---|---|---|
+| 06:00 | 07:01 | 07:01 | | 14:30 | 15:55 | 15:55 |
+| 06:30 | 08:01 | 07:47 | | 15:00 | 16:15 | 16:15 |
+| 07:00 | 08:15 | 08:12 | | 15:30 | 17:07 | 17:07 |
+| 07:30 | 09:10 | 08:51 | | 16:00 | 17:27 | 17:27 |
+| 08:00 | 09:11 | 09:11 | | 16:30 | 18:07 | 18:07 |
+| 08:30 | 10:25 | 10:12 | | 17:00 | 18:47 | 18:27 |
+| 09:00 | 10:45 | 10:25 | | 17:30 | 19:07 | 19:07 |
+
+Nettet er aldri senere fremme, og tidligere i seks av fjorten tilfeller. Det gir også færre kort: 4 til 8 mot 3 til 20.
+
+**Men sammenligningen er ikke rettferdig på ett punkt.** Dagens motor regner med gangtid ved bytter slik Entur anslår den: 183 sekunder på Bergen busstasjon, 90 på Lagunen terminal, 152 over veien på Møhlenpris. Søket i nettet regner null gange på samme holdeplass og tar bytter med ett minutt, etter brukerens ord om at gangtid mellom plattformer ikke trenger å regnes. Flere av seirene bygger på slike bytter: 06:30 har tre bytter på rad med 1:00 og ingen gange (460E til 600 på Bergen busstasjon 07:09–07:10). Om de holder i virkeligheten, er ikke prøvd.
+
+Første kjøring målte dagens motor på alle kort, også dem med bytter under ett minutt. Da så nettet dårligere ut i fire tilfeller; det var kort brukeren neppe ville rukket.
+
+Ikke gjort: sanntid i søket, forsinkede busser, kortene på forsiden, og hastighet på telefonen (søket kjøres én gang per buss som kan tas, opptil noen hundre ganger for veien hjem).
 
 ### Åpne spørsmål til brukeren
 
