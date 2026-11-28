@@ -74,10 +74,11 @@ export function toTripCard(card: NextBusCard, tripType: TripTypeId, date: string
     // One card per vehicle to board next.
     cardKey: `${first.journeyId}@${date}`,
     rows,
-    from: card.walkSecondsBefore > 0 && card.leaveAt >= nowSeconds ? from : stopRef(first.from),
+    from: card.walkSecondsBefore > 0 ? from : stopRef(first.from),
     to: card.walkSecondsAfter > 0 ? to : stopRef(last.to),
+    leaveAt: card.walkSecondsBefore > 0 ? at(card.leaveAt) : null,
     // Once the traveller should have set out, the card tells when the vehicle leaves and not when to go.
-    leaveAt: card.walkSecondsBefore > 0 && card.leaveAt >= nowSeconds ? at(card.leaveAt) : null,
+    late: card.leaveAt < nowSeconds,
     left: false,
     departure: firstRow.departure,
     departureMarking: firstRow.marking,

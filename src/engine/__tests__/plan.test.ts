@@ -131,10 +131,20 @@ describe('planFromCalls', () => {
     expect(cards[1].departureMarking).toEqual({ kind: 'scheduled' });
   });
 
-  it('leaves out what the traveller can no longer reach', () => {
+  it('keeps a trip the traveller should have set out for behind one they can still reach', () => {
     const { shown: cards } = planFromCalls(tripPaths(routes, 'fromWork'), afternoon, routes, new Date(at('15:15')));
     expect(cards.map((trip) => card(trip)[0])).toEqual(['Gå 15:19 – fremme 16:35', 'Gå 15:41 – fremme 17:07']);
-    expect(cards[0].alternatives).toEqual([]);
+    expect(cards.map((trip) => trip.late)).toEqual([false, false]);
+    // The walk to Birkelandsskiftet should have started at 15:09. The bus there has not left, so the trip is kept,
+    // behind the one by Grana that ends on the same vehicle.
+    expect(cards[0].alternatives.map((trip) => [card(trip)[0], trip.late])).toEqual([['Gå 15:09 – fremme 16:35', true]]);
+  });
+
+  it('shows a trip the traveller should have set out for when nothing they can reach is as good', () => {
+    // At 15:20 the walk to Grana is too late as well: both trips to the 410 are late, and the card is still there.
+    const { shown: cards } = planFromCalls(tripPaths(routes, 'fromWork'), afternoon, routes, new Date(at('15:20')));
+    expect(cards[0]).toMatchObject({ late: true });
+    expect(card(cards[0])[0]).toBe('Gå 15:19 – fremme 16:35');
   });
 
   describe('a card whose transfer has little or nothing to spare', () => {

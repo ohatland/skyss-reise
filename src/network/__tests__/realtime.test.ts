@@ -92,10 +92,9 @@ describe('a card whose vehicle the traveller is walking to', () => {
   it('tells when to leave until that moment has passed, and then when the vehicle leaves', () => {
     const [found] = nextBusCards(indexTimetable(base, stops, 300), { [HOME]: 300 }, { work: 0 }, at('06:50'), { aheadSeconds: 3600, transferSeconds: 60 });
     const before = toTripCard(found, 'toWork', '2026-11-30', at('06:50'));
-    expect(before.leaveAt).toBe('2026-11-30T05:55:00.000Z');
+    expect(before).toMatchObject({ leaveAt: '2026-11-30T05:55:00.000Z', late: false });
     const walking = toTripCard(found, 'toWork', '2026-11-30', at('06:57'));
-    expect(walking.leaveAt).toBeNull();
-    expect(walking.from.id).toBe(HOME);
+    expect(walking).toMatchObject({ leaveAt: '2026-11-30T05:55:00.000Z', late: true });
     // The walk is still told, as a row the card folds in under the first vehicle.
     expect(walking.rows[0]).toMatchObject({ kind: 'walk', position: 'start', seconds: 300 });
   });

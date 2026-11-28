@@ -29,10 +29,11 @@ export function firstRide(trip: PlannedTrip): RideRow | undefined {
 /**
  * What the large time on the left is: when to leave the address ("Gå fra jobb"),
  * or the first vehicle's departure when the trip starts at a stop. A trip whose
- * first vehicle has left shows when it left, also where it started with a walk.
+ * first vehicle has left shows when it left, and one the traveller should have
+ * set out for shows when the vehicle leaves, also where it starts with a walk.
  */
 export function startsWalking(trip: PlannedTrip): boolean {
-  return trip.leaveAt !== null && !trip.left;
+  return trip.leaveAt !== null && !trip.left && !trip.late;
 }
 
 /** The word beside the time of a first vehicle that has left: "07:10 passert". The traveller's word, 28 November 2026. */

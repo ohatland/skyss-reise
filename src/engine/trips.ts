@@ -106,6 +106,12 @@ export interface PlannedTrip {
   /** When the traveller must leave the address to catch the first vehicle. Null when the trip starts at a stop. */
   leaveAt: string | null;
   /**
+   * The traveller should have set out already, and the first vehicle has not
+   * left. The trip is offered all the same, since they may be on their way,
+   * and tells when the vehicle leaves and not when to go.
+   */
+  late: boolean;
+  /**
    * The first vehicle left its stop a moment ago. The trip is offered all the
    * same, since the traveller may be on it and about to say so.
    */
@@ -509,12 +515,13 @@ function tripsOf(
   first.rides.forEach((firstRide, start) => {
     const onward = best[0][start];
     if (!onward) return;
-    // A departure the traveller cannot reach with the walk to it counted in is not offered,
-    // unless the vehicle left a moment ago: the traveller may be sitting on it.
-    const reachable = first.departs[start] - leaveEarlier >= now.getTime();
+    // A departure is offered until the vehicle has left, also after the traveller should have set out for it:
+    // they may be on their way, and need to see how long there is (decided 28 November 2026). One that left a
+    // moment ago is offered too: the traveller may be sitting on it.
+    const waiting = first.departs[start] >= now.getTime();
     const sinceLeft = now.getTime() - first.departs[start];
-    const left = !boarded && !reachable && sinceLeft > 0 && sinceLeft <= leftGraceSeconds * 1000;
-    if (!boarded && !reachable && !left) return;
+    const left = !boarded && !waiting && sinceLeft <= leftGraceSeconds * 1000;
+    if (!boarded && !waiting && !left) return;
 
     const chain: number[] = [start];
     for (let k = 0; k < lastStage; k++) {
@@ -583,6 +590,7 @@ function tripsOf(
       from: path.legs[0].from,
       to: path.legs[path.legs.length - 1].to,
       leaveAt: first.walksBefore.length ? iso(leaves) : null,
+      late: !boarded && !left && leaves < now.getTime(),
       left,
       departure,
       departureMarking: markingOf(firstRide),

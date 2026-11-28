@@ -55,6 +55,7 @@ function trip(overrides: Partial<PlannedTrip>): PlannedTrip {
     from: krokas,
     to: work,
     leaveAt: null,
+    late: false,
     left: false,
     departure: ride().departure,
     departureMarking: { kind: 'realtime' },
@@ -123,6 +124,15 @@ describe('cardLines', () => {
   it('shows the walk between platforms under the transfer time, as before', () => {
     const [, line] = cardLines([first, { ...next, transfer: transfer(108, 152) }], now).lines;
     expect(line.walk).toEqual({ time: '2:32', longerThanTransfer: true });
+  });
+});
+
+describe('a trip the traveller should have set out for', () => {
+  it('tells when the vehicle leaves, not when to go', () => {
+    const walked = trip({ leaveAt: '2026-11-16T14:19:00Z', from: work, to: krokas });
+    expect(cardLabels(walked).start).toBe('Gå fra jobb');
+    expect(startsWalking({ ...walked, late: true })).toBe(false);
+    expect(cardLabels({ ...walked, late: true }).start).toBe(`Avgang ${ride().from.name}`);
   });
 });
 

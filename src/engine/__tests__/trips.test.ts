@@ -394,9 +394,14 @@ describe('from door to door', () => {
     expect(trip.durationSeconds).toBe(78 * 60 + 12);
   });
 
-  it('does not offer a departure the traveller cannot reach with the walk counted in', () => {
-    expect(trips(fromWork, afternoon, '15:16:48')).toHaveLength(1);
-    expect(trips(fromWork, afternoon, '15:16:49')).toEqual([]);
+  it('offers a departure until the vehicle has left, and marks it once the traveller should have set out', () => {
+    expect(trips(fromWork, afternoon, '15:16:48').map((trip) => trip.late)).toEqual([false]);
+    // A second too late to walk there in time. The traveller may be on the way: it stays, with the leaving time it had.
+    const [late] = trips(fromWork, afternoon, '15:16:49');
+    expect(late).toMatchObject({ late: true, leaveAt: clock(at('15:16:48')) });
+    // The bus leaves at 15:37.
+    expect(trips(fromWork, afternoon, '15:37:00')).toHaveLength(1);
+    expect(trips(fromWork, afternoon, '15:37:01')).toEqual([]);
   });
 
   it("counts on the traveller's own walking time to the stop where one is set", () => {
