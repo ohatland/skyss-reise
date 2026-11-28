@@ -1,6 +1,6 @@
 import { osloOffsetMinutes } from '@/core/oslo-time';
 import { formatClock } from '@/core/time';
-import { formatMargin } from '@/core/transfer';
+import { formatMargin, marginStatus, type MarginStatus } from '@/core/transfer';
 import type { PlannedTrip, RideRow, Transfer, TripRow, WalkRow } from '@/engine/trips';
 import type { StopRef, TripTypeId } from '@/model/types';
 
@@ -93,6 +93,50 @@ export interface TransferWalkLine {
 export function transferWalkLine(transfer: Transfer): TransferWalkLine | null {
   if (transfer.walkCounted || transfer.walkSeconds < SHOWN_WALK_MIN_SECONDS) return null;
   return { time: formatMargin(transfer.walkSeconds), longerThanTransfer: transfer.walkSeconds > transfer.marginSeconds };
+}
+
+/** One vehicle of a card as it is laid out: its row, the time in the right column, and the walk to it. */
+export interface CardLine {
+  row: RideRow;
+  /**
+   * The transfer time to this vehicle. For the first vehicle before departure
+   * it is the time until it leaves, so that the traveller sees how long there
+   * is. Null where there is nothing to tell: on board, or when it has left.
+   */
+  margin: { seconds: number; status: MarginStatus } | null;
+  /** The walk to this vehicle, shown small under the time: from the address, between two stops, or between platforms. */
+  walk: TransferWalkLine | null;
+}
+
+/**
+ * The rows of a card with the walks folded in: one line per vehicle, and no
+ * rows of their own for walking. The walk to a vehicle stands under its time,
+ * and the walk from the last stop to the address is given apart. `now` is the
+ * moment the card is for; without it the first vehicle has no time to tell.
+ */
+export function cardLines(rows: TripRow[], now: string | null): { lines: CardLine[]; endWalk: WalkRow | null } {
+  const lines: CardLine[] = [];
+  let walked = 0;
+  let endWalk: WalkRow | null = null;
+  for (const row of rows) {
+    if (row.kind === 'walk') {
+      if (row.position === 'end') endWalk = row;
+      else walked += row.seconds;
+      continue;
+    }
+    const walkLine = (longerThan: number | null): TransferWalkLine | null =>
+      walked >= SHOWN_WALK_MIN_SECONDS ? { time: formatMargin(walked), longerThanTransfer: longerThan !== null && walked > longerThan } : null;
+    if (row.transfer) {
+      // A walk between two stops is taken off the transfer time already, so it never calls for running here.
+      lines.push({ row, margin: { seconds: row.transfer.marginSeconds, status: row.transfer.status }, walk: walked > 0 ? walkLine(null) : transferWalkLine(row.transfer) });
+    } else {
+      const seconds = now && lines.length === 0 ? (new Date(row.departure.expected).getTime() - new Date(now).getTime()) / 1000 : null;
+      const shown = seconds !== null && seconds >= 0 ? seconds : null;
+      lines.push({ row, margin: shown === null ? null : { seconds: shown, status: marginStatus(shown) }, walk: walkLine(shown) });
+    }
+    walked = 0;
+  }
+  return { lines, endWalk };
 }
 
 /** A transfer for the screen reader: "overgangstid 1:48, gange 2:32", the walk where it is shown. */

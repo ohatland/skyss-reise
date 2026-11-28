@@ -11,6 +11,8 @@ export interface TimetableTrip {
   times: number[];
   /** The timetable's own times, where `times` are Entur's forecast for a vehicle looked up. Absent otherwise. */
   aimed?: number[];
+  /** The platform at each stop, where Entur's forecast for the vehicle has been looked up. Absent otherwise. */
+  platforms?: (string | null)[];
   /** True once Entur has recorded that the vehicle left a stop: its forecast is then measured. */
   started?: boolean;
 }

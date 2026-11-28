@@ -58,11 +58,26 @@ describe('nextBusCards', () => {
     expect(card.rides[1].marginSeconds).toBeCloseTo(7 * 60 - card.rides[1].walkSecondsBefore);
   });
 
-  it('counts the walk from the address: the traveller must leave before the vehicle does', () => {
+  it('counts the walk from the address, and keeps the card until the vehicle has left', () => {
     const index = indexTimetable(timetable([direct]), stops, 300);
-    const [card] = nextBusCards(index, { home: 240 }, { work: 0 }, at('06:50'), { aheadSeconds: 3600, transferSeconds: 60 });
+    const options = { aheadSeconds: 3600, transferSeconds: 60 };
+    const [card] = nextBusCards(index, { home: 240 }, { work: 0 }, at('06:50'), options);
     expect(card.leaveAt).toBe(at('06:56'));
-    expect(nextBusCards(index, { home: 240 }, { work: 0 }, at('06:57'), { aheadSeconds: 3600, transferSeconds: 60 })).toEqual([]);
+    // The traveller should have set out a minute ago, and may be on the way: the card stays.
+    expect(nextBusCards(index, { home: 240 }, { work: 0 }, at('06:57'), options).map((one) => one.leaveAt)).toEqual([at('06:56')]);
+    // The vehicle has left.
+    expect(nextBusCards(index, { home: 240 }, { work: 0 }, at('07:01'), options)).toEqual([]);
+  });
+});
+
+describe('two stop places with one name', () => {
+  it('are one place: changing between them is no walk', () => {
+    const terminal = [...stops.slice(0, 2), { ...stops[2], name: 'Lagunen terminal' }, { ...stops[3], name: 'Lagunen terminal' }, ...stops.slice(4)];
+    const first = trip('first', [['home', '07:05'], ['b', '07:18']]);
+    const onward = trip('onward', [['b2', '07:25'], ['work', '07:35']]);
+    const table = timetable([first, onward]);
+    const [card] = nextBusCards(indexTimetable(table, terminal, 300), { home: 0 }, { work: 0 }, at('06:55'), { aheadSeconds: 3600, transferSeconds: 60 });
+    expect(card.rides[1]).toMatchObject({ walkSecondsBefore: 0, marginSeconds: 7 * 60 });
   });
 });
 

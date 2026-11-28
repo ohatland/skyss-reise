@@ -1,6 +1,7 @@
 import {
   boardingText,
   cardLabels,
+  cardLines,
   startsWalking,
   defaultTripType,
   labelsOnEveryCard,
@@ -73,6 +74,55 @@ describe('defaultTripType', () => {
     expect(defaultTripType(new Date('2026-07-01T09:59:00Z'))).toBe('toWork'); // 11:59 in summer
     expect(defaultTripType(new Date('2026-07-01T10:00:00Z'))).toBe('fromWork');
     expect(defaultTripType(new Date('2026-11-16T23:30:00Z'))).toBe('toWork'); // 00:30 the next day
+  });
+});
+
+const transfer = (marginSeconds: number, walkSeconds: number, walkCounted = false): Transfer => ({
+  marginSeconds,
+  status: marginSeconds < 0 ? 'missed' : marginSeconds > 180 ? 'good' : 'tight',
+  walkSeconds,
+  walkCounted,
+  arrivalIfMissed: null,
+});
+
+describe('cardLines', () => {
+  const first = ride();
+  const next: RideRow = { ...ride(), line: '23E', transfer: transfer(240, 0) };
+  const now = new Date(new Date(first.departure.expected).getTime() - 10 * 60 * 1000).toISOString();
+
+  it('gives one line per vehicle, with the walks folded in and none as lines of their own', () => {
+    const { lines, endWalk } = cardLines([walk('start', work, krokas), first, walk('between', krokas, work), next, walk('end', krokas, work)], now);
+    expect(lines.map((line) => line.row.line)).toEqual([first.line, '23E']);
+    // The walks are 224 seconds each.
+    expect(lines.map((line) => line.walk)).toEqual([
+      { time: '3:44', longerThanTransfer: false },
+      { time: '3:44', longerThanTransfer: false },
+    ]);
+    expect(endWalk).toMatchObject({ position: 'end', seconds: 224 });
+  });
+
+  it('tells how long there is until the first vehicle leaves, as a transfer time', () => {
+    const { lines } = cardLines([first, next], now);
+    expect(lines[0].margin).toEqual({ seconds: 600, status: 'good' });
+    expect(lines[1].margin).toEqual({ seconds: 240, status: 'good' });
+  });
+
+  it('calls for running when the walk to the first vehicle is longer than the time there is', () => {
+    const soon = new Date(new Date(first.departure.expected).getTime() - 120 * 1000).toISOString();
+    const [line] = cardLines([walk('start', work, krokas), first], soon).lines;
+    expect(line.margin).toEqual({ seconds: 120, status: 'tight' });
+    expect(line.walk).toEqual({ time: '3:44', longerThanTransfer: true });
+  });
+
+  it('tells no time for the first vehicle without a moment to count from, or once it has left', () => {
+    expect(cardLines([first], null).lines[0].margin).toBeNull();
+    const after = new Date(new Date(first.departure.expected).getTime() + 1000).toISOString();
+    expect(cardLines([first], after).lines[0].margin).toBeNull();
+  });
+
+  it('shows the walk between platforms under the transfer time, as before', () => {
+    const [, line] = cardLines([first, { ...next, transfer: transfer(108, 152) }], now).lines;
+    expect(line.walk).toEqual({ time: '2:32', longerThanTransfer: true });
   });
 });
 
@@ -173,13 +223,6 @@ describe('missedTransferText', () => {
 });
 
 describe('the walk under a transfer time', () => {
-  const transfer = (marginSeconds: number, walkSeconds: number, walkCounted = false): Transfer => ({
-    marginSeconds,
-    status: marginSeconds < 0 ? 'missed' : marginSeconds > 180 ? 'good' : 'tight',
-    walkSeconds,
-    walkCounted,
-    arrivalIfMissed: null,
-  });
 
   it('is the walk between the platforms, written as the transfer time is', () => {
     expect(transferWalkLine(transfer(260, 152))).toEqual({ time: '2:32', longerThanTransfer: false });

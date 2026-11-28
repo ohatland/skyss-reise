@@ -24,8 +24,8 @@ const base: Timetable = {
   trips: [trip('410', [[HOME, '07:00'], ['a', '07:10'], ['b', '07:20']]), trip('23E', [['b', '07:22'], ['work', '07:40']]), trip('24', [['b', '07:35'], ['work', '07:55']])],
 };
 const midnight = new Date('2026-11-30T00:00:00+01:00').getTime();
-const call = (id: string, aimed: string, expected: string, actual: string | null = null) => ({
-  quay: { stopPlace: { id } },
+const call = (id: string, aimed: string, expected: string, actual: string | null = null, platform: string | null = null) => ({
+  quay: { publicCode: platform, stopPlace: { id } },
   aimedDepartureTime: `2026-11-30T${aimed}+01:00`,
   expectedDepartureTime: `2026-11-30T${expected}+01:00`,
   actualDepartureTime: actual && `2026-11-30T${actual}+01:00`,
@@ -39,8 +39,8 @@ describe('toExpected', () => {
     const expected = toExpected([call(HOME, '07:00:00', '07:03:00', '07:03:10'), call('a', '07:10:00', '07:14:00')], midnight);
     expect(expected).toEqual({
       calls: [
-        { stop: HOME, aimed: at('07:00'), expected: at('07:03') },
-        { stop: 'a', aimed: at('07:10'), expected: at('07:14') },
+        { stop: HOME, aimed: at('07:00'), expected: at('07:03'), platform: null },
+        { stop: 'a', aimed: at('07:10'), expected: at('07:14'), platform: null },
       ],
       started: true,
       cancelled: false,
@@ -85,6 +85,33 @@ describe('the search with forecasts', () => {
   it('drops a cancelled bus', () => {
     const cancelled = new Map([['journey:23E', { calls: [], started: false, cancelled: true }]]);
     expect(cards(withRealtime(base, cancelled))[0].rides.map((ride) => ride.line)).toEqual(['410', '24']);
+  });
+});
+
+describe('a card whose vehicle the traveller is walking to', () => {
+  it('tells when to leave until that moment has passed, and then when the vehicle leaves', () => {
+    const [found] = nextBusCards(indexTimetable(base, stops, 300), { [HOME]: 300 }, { work: 0 }, at('06:50'), { aheadSeconds: 3600, transferSeconds: 60 });
+    const before = toTripCard(found, 'toWork', '2026-11-30', at('06:50'));
+    expect(before.leaveAt).toBe('2026-11-30T05:55:00.000Z');
+    const walking = toTripCard(found, 'toWork', '2026-11-30', at('06:57'));
+    expect(walking.leaveAt).toBeNull();
+    expect(walking.from.id).toBe(HOME);
+    // The walk is still told, as a row the card folds in under the first vehicle.
+    expect(walking.rows[0]).toMatchObject({ kind: 'walk', position: 'start', seconds: 300 });
+  });
+});
+
+describe('platforms', () => {
+  it('come with the forecast, and are on the card for the vehicles looked up', () => {
+    const looked = new Map([
+      ['journey:23E', toExpected([call('b', '07:22:00', '07:22:00', null, 'D'), call('work', '07:40:00', '07:40:00', null, '')], midnight)],
+    ]);
+    const card = toTripCard(cards(withRealtime(base, looked))[0], 'toWork', '2026-11-30');
+    const rides = card.rows.flatMap((row) => (row.kind === 'ride' ? [row] : []));
+    expect(rides.map((ride) => [ride.line, ride.fromPlatform, ride.toPlatform])).toEqual([
+      ['410', null, null],
+      ['23E', 'D', null],
+    ]);
   });
 });
 

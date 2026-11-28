@@ -8,10 +8,11 @@ import { momentAt, type FoundRide, type NextBusCard } from '@/network/search';
 
 /**
  * A card from the search in the network in the shape the app's cards have,
- * so that the same card is drawn whichever engine made it. Platforms and
- * Entur's walking times at a change are not known to the network, and are left out.
+ * so that the same card is drawn whichever engine made it. The platform is
+ * there for a vehicle whose forecast has been looked up. Entur's walking times
+ * at a change are not known to the network, and are left out.
  */
-export function toTripCard(card: NextBusCard, tripType: TripTypeId, date: string): TripCard {
+export function toTripCard(card: NextBusCard, tripType: TripTypeId, date: string, nowSeconds = -Infinity): TripCard {
   const at = (seconds: number) => momentAt(date, seconds);
   const type = TRIP_TYPES[tripType];
   const [from, to] = [placeRef(type.from), placeRef(type.to)];
@@ -28,9 +29,9 @@ export function toTripCard(card: NextBusCard, tripType: TripTypeId, date: string
       serviceJourneyId: ride.journeyId,
       date,
       from: stopRef(ride.from),
-      fromPlatform: null,
+      fromPlatform: ride.fromPlatform,
       to: stopRef(ride.to),
-      toPlatform: null,
+      toPlatform: ride.toPlatform,
       departure,
       arrival: { aimed: at(ride.aimedArrives), expected: at(ride.arrives), realtime: ride.live },
       // A forecast that agrees with the timetable is real time only for a vehicle that is under way.
@@ -73,9 +74,10 @@ export function toTripCard(card: NextBusCard, tripType: TripTypeId, date: string
     // One card per vehicle to board next.
     cardKey: `${first.journeyId}@${date}`,
     rows,
-    from: card.walkSecondsBefore > 0 ? from : stopRef(first.from),
+    from: card.walkSecondsBefore > 0 && card.leaveAt >= nowSeconds ? from : stopRef(first.from),
     to: card.walkSecondsAfter > 0 ? to : stopRef(last.to),
-    leaveAt: card.walkSecondsBefore > 0 ? at(card.leaveAt) : null,
+    // Once the traveller should have set out, the card tells when the vehicle leaves and not when to go.
+    leaveAt: card.walkSecondsBefore > 0 && card.leaveAt >= nowSeconds ? at(card.leaveAt) : null,
     left: false,
     departure: firstRow.departure,
     departureMarking: firstRow.marking,

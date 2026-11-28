@@ -46,11 +46,14 @@ export function indexTimetable(timetable: Timetable, stops: NetworkStop[], trans
   });
 
   const indexOf = new Map(timetable.stops.map((id, i) => [id, i]));
+  const nameOf = new Map(stops.map((stop) => [stop.id, stop.name]));
   const links = walkLinks(stops, transferWalkMetres);
   index.walks = timetable.stops.map((id) =>
     (links.get(id) ?? []).flatMap((link) => {
       const to = indexOf.get(link.to);
-      return to === undefined ? [] : [{ to, seconds: link.seconds }];
+      // Two stop places with one name are one place to the traveller, such as the sides of a terminal:
+      // changing between them is a change at one stop, with no walk to count.
+      return to === undefined ? [] : [{ to, seconds: nameOf.get(id) === nameOf.get(link.to) ? 0 : link.seconds }];
     }),
   );
   return index;
@@ -70,6 +73,9 @@ export interface FoundRide {
   aimedArrives: number;
   /** Where the vehicle is headed: its last stop. */
   destination: string;
+  /** The platforms it is boarded at and left at, where Entur's forecast for the vehicle has been looked up. */
+  fromPlatform: string | null;
+  toPlatform: string | null;
   /** True when the times are Entur's forecast for a vehicle that is under way. */
   live: boolean;
   /** The walk to this vehicle from where the last one was left, in seconds. None for the first, and on the same stop. */
@@ -190,6 +196,8 @@ export function earliestWith(
       aimedDeparts: (trip.aimed ?? trip.times)[on],
       aimedArrives: (trip.aimed ?? trip.times)[leg.off],
       destination: index.stops[trip.stops[trip.stops.length - 1]].name,
+      fromPlatform: trip.platforms?.[on] ?? null,
+      toPlatform: trip.platforms?.[leg.off] ?? null,
       live: trip.started === true,
       walkSecondsBefore: walkBefore,
       marginSeconds: arrivedBefore === null ? null : trip.times[on] - arrivedBefore - walkBefore,
@@ -232,7 +240,9 @@ export function nextBusCards(index: SearchIndex, origin: Access, target: Access,
       const walk = starts.get(trip.stops[position]);
       if (walk === undefined) continue;
       const leaveAt = trip.times[position] - walk;
-      if (leaveAt < nowSeconds || leaveAt > nowSeconds + options.aheadSeconds) continue;
+      // A vehicle is offered until it has left, also after the traveller should have set out for it:
+      // they may be on their way, and need to see how long there is.
+      if (trip.times[position] < nowSeconds || leaveAt > nowSeconds + options.aheadSeconds) continue;
       if (!board || leaveAt > board.leaveAt) board = { position, leaveAt, walk };
     }
     if (!board) return;

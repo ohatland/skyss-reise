@@ -101,7 +101,7 @@ export default function NextBusPreviewScreen() {
         {state === 'ready' && shown.length === 0 && hidden.length === 0 && <Text style={[muted, styles.gap]}>Ingen reiser akkurat nå.</Text>}
 
         {shown.map((trip, index) => (
-          <TripCard key={trip.cardKey} trip={trip} best={index === 0} showLabels={index === 0 || everyCardLabelled} showColumnHeadings={index === 0} />
+          <TripCard now={plan?.at} key={trip.cardKey} trip={trip} best={index === 0} showLabels={index === 0 || everyCardLabelled} showColumnHeadings={index === 0} />
         ))}
         {hidden.length > 0 && (
           <Pressable
@@ -113,7 +113,7 @@ export default function NextBusPreviewScreen() {
           </Pressable>
         )}
         {showHidden &&
-          hidden.map((trip) => <TripCard key={trip.cardKey} trip={trip} best={false} showLabels={everyCardLabelled} showColumnHeadings={false} />)}
+          hidden.map((trip) => <TripCard now={plan?.at} key={trip.cardKey} trip={trip} best={false} showLabels={everyCardLabelled} showColumnHeadings={false} />)}
 
         {plan && plan.tripType === tripType && (
           <Text style={[styles.label, styles.gap, { color: theme.textMuted }]}>

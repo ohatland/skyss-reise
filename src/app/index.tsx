@@ -130,7 +130,7 @@ export default function BeforeDepartureScreen() {
         {!noRoutes &&
           shown.map((trip, index) => (
             <Pressable key={trip.cardKey} onPress={() => board(trip)} accessibilityRole="button" accessibilityHint={boardButtonText(trip) ?? undefined}>
-              <TripCard
+              <TripCard now={plan?.at}
                 trip={trip}
                 best={index === 0}
                 showLabels={index === 0 || everyCardLabelled}
@@ -142,7 +142,7 @@ export default function BeforeDepartureScreen() {
         {!noRoutes &&
           justLeft.map((trip) => (
             <Pressable key={trip.cardKey} onPress={() => board(trip)} accessibilityRole="button" accessibilityHint={boardButtonText(trip) ?? undefined}>
-              <TripCard trip={trip} best={false} showLabels={everyCardLabelled || shown.length === 0} showColumnHeadings={shown.length === 0} />
+              <TripCard now={plan?.at} trip={trip} best={false} showLabels={everyCardLabelled || shown.length === 0} showColumnHeadings={shown.length === 0} />
             </Pressable>
           ))}
 
@@ -163,7 +163,7 @@ export default function BeforeDepartureScreen() {
           showHidden &&
           hidden.map((trip) => (
             <Pressable key={trip.cardKey} onPress={() => board(trip)} accessibilityRole="button" accessibilityHint={boardButtonText(trip) ?? undefined}>
-              <TripCard trip={trip} best={false} showLabels={everyCardLabelled} showColumnHeadings={false} />
+              <TripCard now={plan?.at} trip={trip} best={false} showLabels={everyCardLabelled} showColumnHeadings={false} />
             </Pressable>
           ))}
       </ScrollView>

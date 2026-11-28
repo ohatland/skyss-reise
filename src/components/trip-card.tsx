@@ -6,13 +6,14 @@ import type { DepartureMarking } from '@/core/departure-marking';
 import {
   boardingText,
   cardLabels,
+  cardLines,
+  type CardLine,
   firstRide,
   missedTransferText,
   rowKey,
   LEFT_WORD,
   startsWalking,
   transferSpoken,
-  transferWalkLine,
   typicalDelayText,
   walkMinutes,
   walkText,
@@ -20,7 +21,7 @@ import {
 import { arrivalLabel, rowsOnBoard } from '@/core/on-board';
 import { formatClock } from '@/core/time';
 import { formatMargin, type MarginStatus } from '@/core/transfer';
-import type { PlannedTrip, RideRow, Transfer, TripRow } from '@/engine/trips';
+import type { PlannedTrip, RideRow } from '@/engine/trips';
 import { useTheme } from '@/hooks/use-theme';
 
 type ThemeValues = ReturnType<typeof useTheme>;
@@ -38,16 +39,19 @@ interface Props {
    * "Fremme …" above it, and the rows after the vehicle the traveller is on.
    */
   onBoard?: boolean;
+  /** The moment the card is for, ISO 8601. With it, the first vehicle shows how long there is until it leaves. */
+  now?: string;
 }
 
 /** One trip, laid out as in docs/design/for-avreise.html, or on board as in docs/design/om-bord.html. */
-export function TripCard({ trip, best, showLabels, showColumnHeadings, onBoard = false }: Props) {
+export function TripCard({ trip, best, showLabels, showColumnHeadings, onBoard = false, now }: Props) {
   const theme = useTheme();
   const walking = startsWalking(trip);
   const first = firstRide(trip);
   const typical = onBoard ? null : typicalDelayText(trip);
   const missed = missedTransferText(trip);
-  const rows = onBoard ? rowsOnBoard(trip) : trip.rows;
+  // One line per vehicle. The walks have no rows of their own: each stands small under the time of the vehicle walked to.
+  const { lines, endWalk } = cardLines(onBoard ? rowsOnBoard(trip) : trip.rows, onBoard ? null : (now ?? null));
 
   return (
     <View
@@ -63,7 +67,7 @@ export function TripCard({ trip, best, showLabels, showColumnHeadings, onBoard =
         <BeforeDepartureTimes trip={trip} showLabels={showLabels} theme={theme} />
       )}
 
-      {rows.length > 0 && (
+      {lines.length > 0 && (
         <View style={[styles.table, { borderTopColor: theme.borderSoft }]}>
           {showColumnHeadings && (
             <View style={styles.row}>
@@ -72,9 +76,17 @@ export function TripCard({ trip, best, showLabels, showColumnHeadings, onBoard =
               <Text style={[styles.label, styles.right, { color: theme.textMuted }]}>Overgangstid</Text>
             </View>
           )}
-          {rows.map((row, index) => (
-            <Row key={rowKey(row, index)} row={row} departureUnder={!onBoard && walking && row === first} theme={theme} />
+          {lines.map((line, index) => (
+            <Row key={rowKey(line.row, index)} line={line} departureUnder={!onBoard && walking && line.row === first} theme={theme} />
           ))}
+        </View>
+      )}
+      {endWalk && (
+        <View style={[styles.transferWalk, styles.endWalk]}>
+          <WalkIcon running={false} color={theme.textMuted} />
+          <Text style={[styles.label, { color: theme.textMuted }]}>
+            {walkMinutes(endWalk.seconds)} min {walkText(endWalk)}
+          </Text>
         </View>
       )}
 
@@ -115,18 +127,9 @@ function BeforeDepartureTimes({ trip, showLabels, theme }: { trip: PlannedTrip; 
   );
 }
 
-function Row({ row, departureUnder, theme }: { row: TripRow; departureUnder: boolean; theme: ThemeValues }) {
-  if (row.kind === 'walk') {
-    return (
-      <View style={styles.row}>
-        <Text style={[styles.body, styles.route, styles.strong, { color: theme.text }]}>Gå</Text>
-        <Text style={[styles.body, styles.stop, { color: theme.textSecondary }]}>{walkText(row)}</Text>
-        <Text style={[styles.body, styles.right, styles.numbers, { color: theme.textSecondary }]}>
-          {walkMinutes(row.seconds)} min
-        </Text>
-      </View>
-    );
-  }
+function Row({ line, departureUnder, theme }: { line: CardLine; departureUnder: boolean; theme: ThemeValues }) {
+  const { row, margin, walk } = line;
+  const walkColor = walk?.longerThanTransfer ? theme.marginTight : theme.textMuted;
   return (
     <View style={styles.row}>
       <Text style={[styles.body, styles.route, styles.strong, { color: theme.text }]}>{row.line}</Text>
@@ -134,50 +137,33 @@ function Row({ row, departureUnder, theme }: { row: TripRow; departureUnder: boo
         <Text style={[styles.body, { color: theme.textSecondary }]}>{boardingText(row)}</Text>
         {departureUnder && <SmallDeparture row={row} theme={theme} />}
       </View>
-      {row.transfer ? (
-        <View style={styles.right}>
-          <Text
-            style={[
-              styles.margin,
-              styles.rightText,
-              styles.numbers,
-              { color: marginColor(row.transfer.status, theme), fontWeight: theme.marginWeight },
-            ]}>
-            {formatMargin(row.transfer.marginSeconds)}
+      <View style={styles.right}>
+        {margin && (
+          <Text style={[styles.margin, styles.rightText, styles.numbers, { color: marginColor(margin.status, theme), fontWeight: theme.marginWeight }]}>
+            {formatMargin(margin.seconds)}
           </Text>
-          <TransferWalk transfer={row.transfer} theme={theme} />
-        </View>
-      ) : (
-        <View style={styles.right} />
-      )}
+        )}
+        {/* The walk to this vehicle: not a row of its own, and yellow with a running person when it is longer than the time there is. */}
+        {walk && (
+          <View style={styles.transferWalk}>
+            <WalkIcon running={walk.longerThanTransfer} color={walkColor} />
+            <Text style={[styles.label, styles.numbers, { color: walkColor }]}>{walk.time}</Text>
+          </View>
+        )}
+      </View>
     </View>
   );
 }
 
-/**
- * The walk between the platforms, small under the transfer time: a walking
- * person and the time. It is not taken off the transfer time. Yellow when the
- * walk is longer than the transfer time, muted otherwise.
- */
-function TransferWalk({ transfer, theme }: { transfer: Transfer; theme: ThemeValues }) {
-  const walk = transferWalkLine(transfer);
-  if (!walk) return null;
-  const color = walk.longerThanTransfer ? theme.marginTight : theme.textMuted;
+/** A walking person, or a running one when the traveller has to run. */
+function WalkIcon({ running, color }: { running: boolean; color: string }) {
   return (
-    <View style={styles.transferWalk}>
-      <SymbolView
-        // A running person when the walk is longer than the time there is: the traveller has to run.
-        name={
-          walk.longerThanTransfer
-            ? { ios: 'figure.run', android: 'directions_run', web: 'directions_run' }
-            : { ios: 'figure.walk', android: 'directions_walk', web: 'directions_walk' }
-        }
-        size={12}
-        tintColor={color}
-        fallback={<Text style={[styles.label, { color }]}>{walk.longerThanTransfer ? 'løp' : 'gange'}</Text>}
-      />
-      <Text style={[styles.label, styles.numbers, { color }]}>{walk.time}</Text>
-    </View>
+    <SymbolView
+      name={running ? { ios: 'figure.run', android: 'directions_run', web: 'directions_run' } : { ios: 'figure.walk', android: 'directions_walk', web: 'directions_walk' }}
+      size={12}
+      tintColor={color}
+      fallback={<Text style={[styles.label, { color }]}>{running ? 'løp' : 'gange'}</Text>}
+    />
   );
 }
 
@@ -274,6 +260,7 @@ const styles = StyleSheet.create({
   right: { width: 76, textAlign: 'right' },
   rightText: { textAlign: 'right' },
   transferWalk: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', columnGap: 2 },
+  endWalk: { justifyContent: 'flex-start', marginTop: 6 },
   margin: { fontSize: FontSize.margin, lineHeight: 20 },
   typical: { marginTop: 6 },
 });

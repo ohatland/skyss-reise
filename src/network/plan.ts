@@ -87,8 +87,8 @@ export async function planInNetwork(network: Network, tripType: TripTypeId, now:
   return {
     tripType,
     at: now.toISOString(),
-    trips: found.shown.map((card) => toTripCard(card, tripType, date)),
-    hidden: found.hidden.map((card) => toTripCard(card, tripType, date)),
+    trips: found.shown.map((card) => toTripCard(card, tripType, date, nowSeconds)),
+    hidden: found.hidden.map((card) => toTripCard(card, tripType, date, nowSeconds)),
     timing,
   };
 }
