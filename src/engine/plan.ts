@@ -32,8 +32,27 @@ export interface TripPlan {
   trips: TripCard[];
   /** The cards another card beats by starting no earlier and arriving no later. For "show more". */
   hidden: TripCard[];
+  /**
+   * One card per first vehicle that left its stop within JUST_LEFT_SECONDS,
+   * the latest to leave first, so that a traveller who has just boarded can say
+   * so. They are apart from `trips`: none is the best, and none beats a card.
+   */
+  left: TripCard[];
   /** What to remember for the next plan of this trip type, so that cards do not come and go. */
   memory: TransferMemory;
+}
+
+/**
+ * How long a trip stays on the front page after its first vehicle has left.
+ * The traveller put it as five minutes on 28 November 2026, after boarding
+ * a bus and finding it gone from the list.
+ */
+export const JUST_LEFT_SECONDS = 5 * 60;
+
+/** The first vehicle of a trip, as a key. */
+function firstVehicle(trip: { rows: TripCard['rows'] }): string {
+  const ride = trip.rows.find((row) => row.kind === 'ride');
+  return ride && ride.kind === 'ride' ? `${ride.serviceJourneyId}@${ride.date}` : '';
 }
 
 /** The stops and lines the paths ride, which is all that has to be fetched from Entur. */
@@ -84,20 +103,36 @@ export function planFromCalls(
   routes: Pick<SavedRoutes, 'transferWalks' | 'walkOverrides'>,
   now: Date,
   memory: TransferMemory | null = null,
-): CardSelection & { memory: TransferMemory } {
+): CardSelection & { left: TripCard[]; memory: TransferMemory } {
   const walks = walkLookup(routes);
   const rides = ridesLookup(calls);
   const transfers = transfersThatMayBeCaught(memory ?? NO_TRANSFERS);
 
-  const ranked = rankTrips([
-    ...tripsOnPaths(paths, rides, walks, now, { allowTransfer: transfers.allow }),
-    ...tripsOnPaths(paths, rides, walks, now, { minMarginSeconds: PLAN_MIN_MARGIN_SECONDS }),
+  const every = rankTrips([
+    ...tripsOnPaths(paths, rides, walks, now, { allowTransfer: transfers.allow, leftGraceSeconds: JUST_LEFT_SECONDS }),
+    ...tripsOnPaths(paths, rides, walks, now, { minMarginSeconds: PLAN_MIN_MARGIN_SECONDS, leftGraceSeconds: JUST_LEFT_SECONDS }),
   ]);
+  const ranked = every.filter((trip) => !trip.left);
   const cards = cardsBestFirst(ranked);
   const best = cards[0] && holdsWithMargin(cards[0]) ? cards[0] : undefined;
 
+  // One card per vehicle that has just left: boarding it is what the card is for, and the way on is worked out on board.
+  const byVehicle = new Map<string, TripCard['alternatives']>();
+  for (const trip of every) {
+    if (!trip.left) continue;
+    const key = firstVehicle(trip);
+    byVehicle.set(key, [...(byVehicle.get(key) ?? []), trip]);
+  }
+  const left = [...byVehicle.entries()]
+    .map(([key, group]): TripCard => {
+      const shown = group.find(holdsWithMargin) ?? group[0];
+      return { ...shown, cardKey: `left:${key}`, alternatives: group.filter((trip) => trip !== shown) };
+    })
+    .sort((a, b) => new Date(b.departure.expected).getTime() - new Date(a.departure.expected).getTime());
+
   return {
     ...hideBeaten(cards, best),
+    left,
     memory: { seen: [...new Set(ranked.flatMap(transfersOf))], removed: transfers.removed() },
   };
 }
@@ -142,8 +177,9 @@ export async function planTrips(tripType: TripTypeId, now: Date = new Date(), de
   const { stopPlaceIds, lines } = callsNeeded(paths);
 
   const ids = await lineIdsFor(lines, deps.entur ?? {});
-  const calls = await fetchStopCalls(stopPlaceIds, ids, now, deps.entur);
-  const { shown, hidden, memory } = planFromCalls(paths, calls, routes, now, deps.memory);
+  // From a little before now, so that the vehicles that have just left are among the calls.
+  const calls = await fetchStopCalls(stopPlaceIds, ids, new Date(now.getTime() - JUST_LEFT_SECONDS * 1000), deps.entur);
+  const { shown, hidden, left, memory } = planFromCalls(paths, calls, routes, now, deps.memory);
 
   log.event('trips_planned', {
     tripType,
@@ -152,9 +188,10 @@ export async function planTrips(tripType: TripTypeId, now: Date = new Date(), de
     calls: calls.length,
     cards: shown.length,
     hidden: hidden.length,
+    justLeft: left.length,
     givenUp: memory.removed.length,
     trips: [...shown, ...hidden].reduce((sum, card) => sum + 1 + card.alternatives.length, 0),
     ms: Date.now() - started,
   });
-  return { tripType, at: now.toISOString(), trips: shown, hidden, memory };
+  return { tripType, at: now.toISOString(), trips: shown, hidden, left, memory };
 }

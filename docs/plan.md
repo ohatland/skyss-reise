@@ -146,6 +146,8 @@ Status 17. november 2026 (grenen `fase-2-posthog`, ikke committet):
 - Ikke gjort: skjermopptak (PostHogs dokumentasjon sier ikke at det fungerer med Expo SDK 58, og det krever et eget bygg), krasjfangst i native kode (`nativeCrashes`, krever `@posthog/react-native-plugin` og et eget bygg), posisjon i merket (GPS-loggingen kommer senere), logg-skjermen bak tannhjulet der notatet kan skrives senere, og koblingen fra Claude Code.
 - Prøvd i nettleseren, ikke på telefon. Alt som bare gjelder iPhone-bygget, står i rapporten fra økten.
 
+Status 28. november 2026: etter halvannen uke i bruk ble loggen i PostHog lest. 34 feilmeldinger, hvorav 32 er appens egne avbrutte kall logget som feil (ikke rettet) og 2 et nettbrudd. Fem merker; to av dem gjaldt at bussen brukeren nettopp hadde gått på, var borte fra forsiden. Rettet: forsiden beholder busser som har gått, i fem minutter (`JUST_LEFT_SECONDS`, `plan.left`), se `docs/design/for-avreise.md`. Ikke sett på: merket «Tidene henger» om bord. Ønsker fra brukeren samme dag, ikke påbegynt: en egen velger for å gå om bord uten GPS, og et kart med busser i sanntid og forsinkelsen deres.
+
 Status 17. november 2026 (grenen `fase-2-iphone-bygg`, ikke committet): eget bygg satt på vent, Expo Go brukes inntil videre.
 
 - Oppsatt: Expo-prosjektet `@nedoverbakke/bussbytte` (id i `app.json`), `expo-updates` med `runtimeVersion` `{ "policy": "sdkVersion" }` (gir `exposdk:58.0.0`, slik at Expo Go kan laste oppdateringene), og `eas.json` med profilen `preview` (intern distribusjon, kanal og miljø `preview`) for et eget bygg senere. `ios.bundleIdentifier` er `dev.hatland.bussbytte`. `EXPO_PUBLIC_POSTHOG_KEY` ligger i Expo-miljøet `preview` (synlighet `sensitive`) og er verifisert lagt inn i den publiserte pakken.

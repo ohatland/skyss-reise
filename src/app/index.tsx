@@ -33,7 +33,9 @@ export default function BeforeDepartureScreen() {
 
   const shown = plan?.trips ?? [];
   const hidden = plan?.hidden ?? [];
-  const cards = showHidden ? [...shown, ...hidden] : shown;
+  // The vehicles that have just left, for the traveller who has boarded one and is about to say so.
+  const justLeft = plan?.left ?? [];
+  const cards = [...(showHidden ? [...shown, ...hidden] : shown), ...justLeft];
   const everyCardLabelled = labelsOnEveryCard(cards);
 
   const changeTripType = (next: TripTypeId) => {
@@ -111,7 +113,7 @@ export default function BeforeDepartureScreen() {
           </View>
         )}
 
-        {!noRoutes && plan && shown.length === 0 && hidden.length === 0 && (
+        {!noRoutes && plan && shown.length === 0 && hidden.length === 0 && justLeft.length === 0 && (
           <Text style={[muted, styles.empty]}>Ingen reiser akkurat nå.</Text>
         )}
 
@@ -124,6 +126,13 @@ export default function BeforeDepartureScreen() {
                 showLabels={index === 0 || everyCardLabelled}
                 showColumnHeadings={index === 0}
               />
+            </Pressable>
+          ))}
+
+        {!noRoutes &&
+          justLeft.map((trip) => (
+            <Pressable key={trip.cardKey} onPress={() => board(trip)} accessibilityRole="button" accessibilityHint={boardButtonText(trip) ?? undefined}>
+              <TripCard trip={trip} best={false} showLabels={everyCardLabelled || shown.length === 0} showColumnHeadings={shown.length === 0} />
             </Pressable>
           ))}
 

@@ -1,6 +1,7 @@
 import {
   boardingText,
   cardLabels,
+  startsWalking,
   defaultTripType,
   labelsOnEveryCard,
   missedTransferText,
@@ -51,6 +52,7 @@ function trip(overrides: Partial<PlannedTrip>): PlannedTrip {
     from: krokas,
     to: work,
     leaveAt: null,
+    left: false,
     departure: ride().departure,
     departureMarking: { kind: 'realtime' },
     arrival: '2026-11-16T07:16:00Z',
@@ -69,6 +71,15 @@ describe('defaultTripType', () => {
     expect(defaultTripType(new Date('2026-07-01T09:59:00Z'))).toBe('toWork'); // 11:59 in summer
     expect(defaultTripType(new Date('2026-07-01T10:00:00Z'))).toBe('fromWork');
     expect(defaultTripType(new Date('2026-11-16T23:30:00Z'))).toBe('toWork'); // 00:30 the next day
+  });
+});
+
+describe('a trip whose first vehicle has just left', () => {
+  it('shows the departure of the vehicle, not when to leave the address', () => {
+    const walked = trip({ leaveAt: '2026-11-16T14:19:00Z', from: work, to: krokas });
+    expect(startsWalking(walked)).toBe(true);
+    expect(startsWalking({ ...walked, left: true })).toBe(false);
+    expect(cardLabels({ ...walked, left: true }).start).toBe(`Avgang ${ride().from.name}`);
   });
 });
 

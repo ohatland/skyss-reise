@@ -8,6 +8,7 @@ import {
   firstRide,
   missedTransferText,
   rowKey,
+  LEFT_WORD,
   startsWalking,
   typicalDelayText,
   walkMinutes,
@@ -98,7 +99,11 @@ function BeforeDepartureTimes({ trip, showLabels, theme }: { trip: PlannedTrip; 
         ) : (
           <View style={styles.baseline}>
             <Text style={[styles.time, { color: theme.text }]}>{formatClock(trip.departure.expected)}</Text>
-            <BigMarking marking={trip.departureMarking} theme={theme} />
+            {trip.left ? (
+              <Text style={[styles.label, styles.besideTime, { color: theme.textMuted }]}>{LEFT_WORD}</Text>
+            ) : (
+              <BigMarking marking={trip.departureMarking} theme={theme} />
+            )}
           </View>
         )}
         <Text style={[styles.time, styles.arrival, { color: theme.text }]}>{formatClock(trip.arrival)}</Text>
@@ -184,7 +189,9 @@ function marginColor(status: MarginStatus, theme: ThemeValues): string {
 /** One sentence for screen readers, since the card is read as a whole. */
 function describe(trip: PlannedTrip): string {
   const { start, end } = cardLabels(trip);
-  const startTime = formatClock(trip.leaveAt ?? trip.departure.expected);
+  const startTime = trip.left
+    ? `${formatClock(trip.departure.expected)}, ${LEFT_WORD}`
+    : formatClock(trip.leaveAt ?? trip.departure.expected);
   const rides = trip.rows
     .filter((row): row is RideRow => row.kind === 'ride')
     .map((row) =>

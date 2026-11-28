@@ -94,6 +94,11 @@ export interface PlannedTrip {
   to: StopRef;
   /** When the traveller must leave the address to catch the first vehicle. Null when the trip starts at a stop. */
   leaveAt: string | null;
+  /**
+   * The first vehicle left its stop a moment ago. The trip is offered all the
+   * same, since the traveller may be on it and about to say so.
+   */
+  left: boolean;
   /** The first vehicle's departure, with its marking. */
   departure: TimeAtStop;
   departureMarking: DepartureMarking;
@@ -153,6 +158,11 @@ export interface TripOptions {
    * it has left the stop where they boarded.
    */
   boarded?: boolean;
+  /**
+   * How long ago, in seconds, the first vehicle may have left and its trip
+   * still be offered, marked as `left`. None unless given.
+   */
+  leftGraceSeconds?: number;
 }
 
 const ms = (time: string) => new Date(time).getTime();
@@ -467,6 +477,7 @@ function tripsOf(
   walks: WalkLookup,
   now: Date,
   boarded: boolean,
+  leftGraceSeconds: number,
   arrivalIfMissed: (k: number, from: number, taken: number) => string | null,
 ): PlannedTrip[] {
   const lastStage = stages.length - 1;
@@ -477,8 +488,12 @@ function tripsOf(
   first.rides.forEach((firstRide, start) => {
     const onward = best[0][start];
     if (!onward) return;
-    // A departure the traveller cannot reach with the walk to it counted in is not offered.
-    if (!boarded && first.departs[start] - leaveEarlier < now.getTime()) return;
+    // A departure the traveller cannot reach with the walk to it counted in is not offered,
+    // unless the vehicle left a moment ago: the traveller may be sitting on it.
+    const reachable = first.departs[start] - leaveEarlier >= now.getTime();
+    const sinceLeft = now.getTime() - first.departs[start];
+    const left = !boarded && !reachable && sinceLeft > 0 && sinceLeft <= leftGraceSeconds * 1000;
+    if (!boarded && !reachable && !left) return;
 
     const chain: number[] = [start];
     for (let k = 0; k < lastStage; k++) {
@@ -546,6 +561,7 @@ function tripsOf(
       from: path.legs[0].from,
       to: path.legs[path.legs.length - 1].to,
       leaveAt: first.walksBefore.length ? iso(leaves) : null,
+      left,
       departure,
       departureMarking: markingOf(firstRide),
       arrival: iso(onward.arrival),
@@ -579,13 +595,13 @@ export function tripsOnPaths(
   ridesFor: (leg: TransitLeg) => Ride[],
   walks: WalkLookup,
   now: Date,
-  { missedGraceSeconds = 0, minMarginSeconds, allowTransfer, boarded = false }: TripOptions = {},
+  { missedGraceSeconds = 0, minMarginSeconds, allowTransfer, boarded = false, leftGraceSeconds = 0 }: TripOptions = {},
 ): PlannedTrip[] {
   const leastMarginSeconds = minMarginSeconds ?? -missedGraceSeconds;
   const allowed = allowTransfer ?? ((_from: Ride, _to: Ride, marginSeconds: number) => marginSeconds >= leastMarginSeconds);
   const solved = paths.flatMap((path) => solve(path, ridesFor, walks, allowed) ?? []);
   const ifMissed = missedTransfers(solved, walks);
-  return solved.flatMap((one) => tripsOf(one, walks, now, boarded, (k, from, taken) => ifMissed(one, k, from, taken)));
+  return solved.flatMap((one) => tripsOf(one, walks, now, boarded, leftGraceSeconds, (k, from, taken) => ifMissed(one, k, from, taken)));
 }
 
 /** The concrete trips along one path. See `tripsOnPaths`. */

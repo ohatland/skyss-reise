@@ -29,6 +29,7 @@ export function cardSnapshot(card: PlannedTrip | TripCard, best: boolean): LogVa
   const trip = card;
   return {
     best,
+    left: trip.left,
     leaveAt: trip.leaveAt,
     departure: trip.departure.expected,
     departureAimed: trip.departure.aimed,
@@ -64,7 +65,7 @@ export function cardSnapshot(card: PlannedTrip | TripCard, best: boolean): LogVa
 export interface FrontPageView {
   tripType: TripTypeId;
   /** The plan on the screen, with the time it is for. */
-  plan: { at: string; trips: TripCard[]; hidden: TripCard[] } | null;
+  plan: { at: string; trips: TripCard[]; hidden: TripCard[]; left?: TripCard[] } | null;
   noRoutes: boolean;
   failed: boolean;
   showHidden: boolean;
@@ -82,7 +83,10 @@ export function frontPageSnapshot(view: FrontPageView): LogProperties {
     failed: view.failed,
     showHidden: view.showHidden,
     hiddenCards: hidden.length,
-    cardList: [...shown, ...(view.showHidden ? hidden : [])].map((card, index) => cardSnapshot(card, index === 0)),
+    justLeft: view.plan?.left?.length ?? 0,
+    cardList: [...shown, ...(view.plan?.left ?? []), ...(view.showHidden ? hidden : [])].map((card, index) =>
+      cardSnapshot(card, index === 0 && shown.length > 0),
+    ),
   };
 }
 

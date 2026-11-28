@@ -27,11 +27,15 @@ export function firstRide(trip: PlannedTrip): RideRow | undefined {
 
 /**
  * What the large time on the left is: when to leave the address ("Gå fra jobb"),
- * or the first vehicle's departure when the trip starts at a stop.
+ * or the first vehicle's departure when the trip starts at a stop. A trip whose
+ * first vehicle has left shows when it left, also where it started with a walk.
  */
 export function startsWalking(trip: PlannedTrip): boolean {
-  return trip.leaveAt !== null;
+  return trip.leaveAt !== null && !trip.left;
 }
+
+/** The word beside the time of a first vehicle that has left: "07:10 gikk". */
+export const LEFT_WORD = 'gikk';
 
 /** The small labels above the two large times of a card. */
 export function cardLabels(trip: PlannedTrip): { start: string; end: string } {

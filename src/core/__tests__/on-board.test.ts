@@ -50,6 +50,7 @@ function card(rows: TripRow[], to = krokas, arrival = '2026-11-16T15:35:00Z'): T
     from: birkeland,
     to,
     leaveAt: null,
+    left: false,
     departure: (rows.find((row) => row.kind === 'ride') as RideRow).departure,
     departureMarking: { kind: 'realtime' },
     arrival,

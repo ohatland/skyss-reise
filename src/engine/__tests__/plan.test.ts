@@ -294,8 +294,35 @@ describe('planFromCalls', () => {
     expect(shown[1].departureMarking).toEqual({ kind: 'scheduled' });
   });
 
+  describe('a vehicle that has just left', () => {
+    const plan = (clock: string) => planFromCalls(tripPaths(routes, 'toWork'), morning, routes, new Date(at(clock)));
+    const by400 = ['Avgang 07:09 – fremme 08:16', '400 Krokåsskiftet', '23E Frieda Fasmer 4:00', '51 Dolvik B 5:00', 'Gå fra Blomsterdalen 11 min'];
+
+    it('is not among the cards the traveller can still reach, but is kept apart, so that they can say they are on it', () => {
+      // The 400 left Krokåsskiftet at 07:09. Two minutes later the traveller may be sitting on it.
+      const { shown, hidden, left } = plan('07:11');
+      expect([...shown, ...hidden].map((trip) => card(trip)[0])).toEqual(['Avgang 07:25 – fremme 08:45']);
+      expect(left.map(card)).toEqual([by400]);
+      expect(left[0].left).toBe(true);
+      expect(shown[0].left).toBe(false);
+      // One card for the vehicle, with the other way on behind it.
+      expect(left[0].cardKey).toBe('left:journey:400@2026-11-16');
+      expect(left[0].alternatives.map((trip) => card(trip)[0])).toEqual(['Avgang 07:09 – fremme 08:27']);
+    });
+
+    it('stays for five minutes and no longer', () => {
+      expect(plan('07:14:00').left.map((trip) => card(trip)[0])).toEqual(['Avgang 07:09 – fremme 08:16']);
+      expect(plan('07:14:01').left).toEqual([]);
+    });
+
+    it('is not there before it has left', () => {
+      expect(plan('07:09:00').left).toEqual([]);
+      expect(plan('07:09:00').shown.map((trip) => card(trip)[0])).toContain('Avgang 07:09 – fremme 08:16');
+    });
+  });
+
   it('gives nothing without calls or without paths', () => {
-    const nothing = { shown: [], hidden: [], memory: { seen: [], removed: [] } };
+    const nothing = { shown: [], hidden: [], left: [], memory: { seen: [], removed: [] } };
     expect(planFromCalls(tripPaths(routes, 'toWork'), [], routes, new Date(at('07:00')))).toEqual(nothing);
     expect(planFromCalls([], morning, routes, new Date(at('07:00')))).toEqual(nothing);
   });
@@ -388,7 +415,7 @@ describe('planTrips', () => {
     expect((await run('15:56:50')).trips.map((trip) => card(trip)[0])).toEqual(['Gå 15:41 – fremme 17:07', 'Gå 15:19 – fremme 16:35']);
   });
 
-  it('asks Entur for the calls of the stops and lines of the trip type, from the moment asked about', async () => {
+  it('asks Entur for the calls of the stops and lines of the trip type, from five minutes before the moment asked about', async () => {
     const { asked, fetchImpl } = entur(morning);
     await planTrips('toWork', new Date(at('07:00')), { routes, entur: { fetchImpl } });
 
@@ -397,7 +424,8 @@ describe('planTrips', () => {
     expect(asked[1].variables).toMatchObject({
       ids: ['NSR:StopPlace:32541', 'stop:Blomsterdalen', 'stop:Dolvik', 'stop:Frieda Fasmer', 'stop:Kokstadskiftet'],
       lines: ['SKY:Line:23E', 'SKY:Line:51', 'SKY:Line:400', 'SKY:Line:410'],
-      start: new Date(at('07:00')).toISOString(),
+      // Five minutes back, so that the vehicles that have just left are among the calls.
+      start: new Date(at('06:55')).toISOString(),
     });
   });
 
