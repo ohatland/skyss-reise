@@ -321,8 +321,31 @@ describe('planFromCalls', () => {
     });
   });
 
+  describe('the vehicles to board', () => {
+    const boarding = (clock: string) =>
+      planFromCalls(tripPaths(routes, 'toWork'), morning, routes, new Date(at(clock))).boarding.map((at) => [
+        at.stop.name,
+        ...at.choices.map((choice) => `${choice.line} ${formatClock(choice.expected)}${choice.passed ? ' passert' : ''}`),
+      ]);
+
+    it('are every departure from the stop where the trips start, each vehicle once, in the order they leave', () => {
+      expect(boarding('07:00')).toEqual([['Krokåsskiftet', '400 07:09', '410 07:25']]);
+    });
+
+    it('include the ones that passed within five minutes, and none beyond half an hour ahead', () => {
+      expect(boarding('07:11')).toEqual([['Krokåsskiftet', '400 07:09 passert', '410 07:25']]);
+      expect(boarding('07:14:01')).toEqual([['Krokåsskiftet', '410 07:25']]);
+      expect(boarding('06:38:59')).toEqual([]);
+    });
+
+    it('keep the timetable time beside the forecast', () => {
+      const [stop] = planFromCalls(tripPaths(routes, 'toWork'), morning, routes, new Date(at('07:00'))).boarding;
+      expect(formatClock(stop.choices[0].aimed)).toBe('07:07');
+    });
+  });
+
   it('gives nothing without calls or without paths', () => {
-    const nothing = { shown: [], hidden: [], left: [], memory: { seen: [], removed: [] } };
+    const nothing = { shown: [], hidden: [], left: [], boarding: [], memory: { seen: [], removed: [] } };
     expect(planFromCalls(tripPaths(routes, 'toWork'), [], routes, new Date(at('07:00')))).toEqual(nothing);
     expect(planFromCalls([], morning, routes, new Date(at('07:00')))).toEqual(nothing);
   });

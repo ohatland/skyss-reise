@@ -34,8 +34,8 @@ export function startsWalking(trip: PlannedTrip): boolean {
   return trip.leaveAt !== null && !trip.left;
 }
 
-/** The word beside the time of a first vehicle that has left: "07:10 gikk". */
-export const LEFT_WORD = 'gikk';
+/** The word beside the time of a first vehicle that has left: "07:10 passert". The traveller's word, 28 November 2026. */
+export const LEFT_WORD = 'passert';
 
 /** The small labels above the two large times of a card. */
 export function cardLabels(trip: PlannedTrip): { start: string; end: string } {

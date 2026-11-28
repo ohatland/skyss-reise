@@ -74,10 +74,11 @@ Avgjort av brukeren etter at motoren var bygget og kjørt mot Entur. Motoren lig
 - **Reisetid nå mot rutetid vises ikke på forsiden.** Motoren regner den ut (`durationSeconds` og `scheduledDurationSeconds`), og tallet beholdes til trafikkbildet i fase 6.
 - **Busser som nettopp har gått, står igjen i fem minutter** (avgjort 28. november 2026). Loggen fra telefonen viste to merker, «Jeg gikk på 410 bussen 07:10 men får ikke opp valget får å gå på den bussen» og «Ser ikke 410 bussen»: forsiden fjernet bussen i det avgangstiden hadde passert, og brukeren kunne ikke si at han var om bord. Brukeren ble spurt «Skal busser som nettopp har gått, stå igjen på forsiden i fem minutter?» og svarte: «Ja, fem minutter».
   - Det er ett kort per buss som har gått, ikke ett per siste kjøretøy, siden kortet er til for å gå om bord. Veien videre regnes ut om bord.
-  - Kortet viser når bussen gikk, med ordet «gikk» ved siden av tiden, også der reisen ellers starter med gange.
+  - Kortet viser når bussen gikk, med ordet «passert» ved siden av tiden, også der reisen ellers starter med gange. Ordet var først «gikk»; brukeren ba samme dag om «passert».
   - Kortene står under kortene brukeren fortsatt rekker, den som gikk sist øverst. De er aldri det beste kortet og skjuler ingen andre.
   - En buss uten sanntid regnes som gått når rutetiden har passert, og blir dermed stående gjennom en forsinkelse på inntil fem minutter.
-  - *Mine valg, ikke brukerens ord:* ordet «gikk», plasseringen over «Vis flere», og at kortet har samme utseende som de andre.
+  - *Mine valg, ikke brukerens ord:* plasseringen over «Vis flere», og at kortet har samme utseende som de andre.
+- **Knappen nederst heter «Gå om bord»** og åpner velgeren, se [ga-om-bord.md](ga-om-bord.md). Den erstatter «Jeg er på 400 fra 07:09» (avgjort 28. november 2026). Et trykk på et kort starter fortsatt om bord for kortets første buss.
 - **Kort blir stående** (avgjort senere samme dag, erstatter regelen om at tapt bytte ikke vises). Brukeren ble spurt «Skal samme regel om at kort blir stående, gjelde på forsiden?» og svarte: «Ja, også forsiden». Regelen er den samme som [om bord](om-bord.md):
   - Et kort blir stående selv om et bytte faller under ett minutt eller går litt i minus, med gul eller rød overgangstid.
   - Kortet fjernes først når et bytte er tapt med mer enn tre minutter. Grensen var først ett minutt. I en prøve mot Entur samme kveld sto et kort rødt i fire minutter, ble fjernet og kom tilbake seks minutter senere med 0:17. Brukeren ble spurt «Skal et kort bli stående til byttet er tapt med mer enn tre minutter, ikke ett?» og svarte: «Ja, tre minutter».

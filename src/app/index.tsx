@@ -52,8 +52,6 @@ export default function BeforeDepartureScreen() {
     onBoardStore.start(tripType, boarding);
     router.push('/om-bord');
   };
-  const top = noRoutes ? undefined : shown[0];
-  const topButton = top ? boardButtonText(top) : null;
   // A trip the traveller left the on-board screen of is still going, and this is the way back to it.
   const tripGoing = useTripGoing();
 
@@ -169,12 +167,12 @@ export default function BeforeDepartureScreen() {
               <Text style={[styles.body, { color: theme.text }]}>Tilbake til reisen</Text>
             </Pressable>
           )}
-          {top && topButton && (
+          {!noRoutes && (
             <Pressable
-              onPress={() => board(top)}
+              onPress={() => router.push({ pathname: '/ga-om-bord', params: { tripType } })}
               accessibilityRole="button"
               style={[styles.button, styles.wide, { borderColor: theme.border }]}>
-              <Text style={[styles.body, { color: theme.text }]}>{topButton}</Text>
+              <Text style={[styles.body, { color: theme.text }]}>Gå om bord</Text>
             </Pressable>
           )}
         </View>
