@@ -10,6 +10,7 @@ import {
   tripIsOver,
   type Answer,
   type Boarded,
+  type NextVehicle,
   type OnBoardSession,
   type Question,
 } from '@/onboard/session';
@@ -154,6 +155,26 @@ export function createOnBoardStore(look: Look = refresh) {
     },
 
     canGetOff,
+
+    /**
+     * The traveller, waiting at a stop, says which vehicle they have boarded.
+     * It is taken as a yes to "Er du på {linje} nå?" for that vehicle, so the
+     * trip goes on with what it remembers. False when no trip is going.
+     */
+    board(vehicle: NextVehicle, now: Date = new Date()): boolean {
+      if (!state || state.over) return false;
+      stopLooking();
+      const given: Answer = { question: { kind: 'boarded', vehicle }, yes: true, source: 'traveller', at: now.toISOString() };
+      set({
+        ...state,
+        session: answer(state.session, given),
+        boarded: { line: vehicle.line, destination: vehicle.destination },
+        plan: null,
+        question: null,
+        log: logAnswer(state.log, given),
+      });
+      return true;
+    },
 
     /** The traveller ends the trip where there is no way on: it is over as when they got off where it ends. */
     finish(now: Date = new Date()) {

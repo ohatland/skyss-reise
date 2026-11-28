@@ -338,6 +338,14 @@ describe('planFromCalls', () => {
       expect(boarding('06:38:59')).toEqual([]);
     });
 
+    it('are listed for the stops where the traveller changes too, when every stop is asked for', () => {
+      const { boardingEverywhere } = planFromCalls(tripPaths(routes, 'toWork'), morning, routes, new Date(at('07:20')));
+      const atFrieda = boardingEverywhere.find((one) => one.stop.name === 'Frieda Fasmer');
+      expect(atFrieda?.choices.map((choice) => choice.line)).toContain('23E');
+      // Dolvik has nothing within half an hour, so it is not listed.
+      expect(boardingEverywhere.map((one) => one.stop.name)).toEqual(['Krokåsskiftet', 'Frieda Fasmer']);
+    });
+
     it('keep the timetable time beside the forecast', () => {
       const [stop] = planFromCalls(tripPaths(routes, 'toWork'), morning, routes, new Date(at('07:00'))).boarding;
       expect(formatClock(stop.choices[0].aimed)).toBe('07:07');
@@ -345,7 +353,7 @@ describe('planFromCalls', () => {
   });
 
   it('gives nothing without calls or without paths', () => {
-    const nothing = { shown: [], hidden: [], left: [], boarding: [], memory: { seen: [], removed: [] } };
+    const nothing = { shown: [], hidden: [], left: [], boarding: [], boardingEverywhere: [], memory: { seen: [], removed: [] } };
     expect(planFromCalls(tripPaths(routes, 'toWork'), [], routes, new Date(at('07:00')))).toEqual(nothing);
     expect(planFromCalls([], morning, routes, new Date(at('07:00')))).toEqual(nothing);
   });

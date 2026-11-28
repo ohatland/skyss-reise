@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/components/screen-header';
 import { FontSize, Radius, Spacing } from '@/constants/theme';
-import { boardingOfChoice, choiceDestination, choiceTimes, describeChoice, PASSED_WORD } from '@/core/boarding';
+import { boardingOfChoice, choiceDestination, choiceTimes, describeChoice, nextVehicleOfChoice, PASSED_WORD } from '@/core/boarding';
 import { defaultTripType } from '@/core/front-page';
 import { formatClock } from '@/core/time';
 import type { BoardingChoice } from '@/engine/boarding';
@@ -21,13 +21,16 @@ import { onBoardStore } from '@/onboard/store';
  */
 export default function BoardingPickerScreen() {
   const theme = useTheme();
-  const params = useLocalSearchParams<{ tripType?: TripTypeId }>();
+  // With `stop`, the traveller waits at that stop in a trip that is going, and picks the vehicle they change to.
+  const params = useLocalSearchParams<{ tripType?: TripTypeId; stop?: string }>();
   const tripType: TripTypeId = params.tripType === 'toWork' || params.tripType === 'fromWork' ? params.tripType : defaultTripType(new Date());
   const { plan, noRoutes, failed, refresh } = useTripPlan(tripType);
-  const stops = plan?.boarding ?? [];
+  const waitingAt = typeof params.stop === 'string' && params.stop ? params.stop : null;
+  const stops = waitingAt ? (plan?.boardingEverywhere ?? []).filter((one) => one.stop.name === waitingAt) : (plan?.boarding ?? []);
 
   const board = (choice: BoardingChoice) => {
-    onBoardStore.start(tripType, boardingOfChoice(choice));
+    // Waiting in a trip that is going, the trip goes on with the vehicle picked. Otherwise a new trip starts.
+    if (!waitingAt || !onBoardStore.board(nextVehicleOfChoice(choice))) onBoardStore.start(tripType, boardingOfChoice(choice));
     // The picker is left behind, so that back from on board leads to the front page.
     router.replace('/om-bord');
   };

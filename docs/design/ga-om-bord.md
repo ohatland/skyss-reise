@@ -25,6 +25,11 @@ Lagt fram som forslag, og godkjent med ordene «ja, gå videre, men fjern begrep
 - Ordet «passert» brukes også på forsidens kort for busser som nettopp har gått.
 - Uten sanntid regnes en buss som passert når rutetiden har gått.
 
-## Ikke avgjort
+## Mens brukeren venter på en holdeplass
 
-- Om velgeren også skal kunne åpnes fra om bord-skjermen, for et bytte appen ikke spurte om. Merket «Kan ikke gå på buss manuelt» fra 27. november peker dit.
+Brukerens ord 28. november 2026: «når jeg venter på en holdeplass må jeg få samme mulighet til å go om bord».
+
+- Om bord-skjermen har knappen «Gå om bord» nederst mens overskriften er «Du venter på {holdeplass}».
+- Velgeren viser da bussene fra den holdeplassen, på linjene de lagrede alternativene bruker derfra.
+- Et valg tas som et ja på «Er du på {linje} nå?» for den bussen. Reisen fortsetter, med det den husker og turloggen i behold.
+- *Mitt valg:* holdeplassen gjenkjennes på navnet, siden en terminal er flere holdeplasser hos Entur.

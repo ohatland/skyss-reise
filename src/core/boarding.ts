@@ -1,6 +1,6 @@
 import { formatClock } from '@/core/time';
 import type { BoardingChoice } from '@/engine/boarding';
-import type { Boarded } from '@/onboard/session';
+import type { Boarded, NextVehicle } from '@/onboard/session';
 
 /** The word for a vehicle that has passed the stop: "07:10 passert". */
 export const PASSED_WORD = 'passert';
@@ -35,4 +35,10 @@ export function describeChoice(choice: BoardingChoice): string {
 export function boardingOfChoice(choice: BoardingChoice): Boarded & { line: string; destination: string } {
   const { serviceJourneyId, date, line, destination } = choice;
   return { serviceJourneyId, date, boardedAt: choice.stop.id, line, destination };
+}
+
+/** The same vehicle as the one a trip that is going changes to, when the traveller picks it while waiting at a stop. */
+export function nextVehicleOfChoice(choice: BoardingChoice): NextVehicle {
+  const { serviceJourneyId, date, line, destination, stop, platform } = choice;
+  return { serviceJourneyId, date, line, destination, stop, platform, departure: choice.expected };
 }

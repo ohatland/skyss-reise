@@ -64,6 +64,34 @@ describe('the trip on board', () => {
     expect(state.over).toBe(false);
   });
 
+  it('goes on with the vehicle the traveller picks while waiting, as a yes to having boarded it', () => {
+    const { store } = boardThe50E();
+    const before = store.get()!;
+    const picked = {
+      serviceJourneyId: 'journey:410',
+      date: '2026-11-16',
+      line: '410',
+      destination: 'Ravnanger terminal',
+      stop: { id: 'stop:Møhlenpris', name: 'Møhlenpris' },
+      platform: 'S',
+      departure: at('16:02:30'),
+    };
+    expect(store.board(picked, moment('16:03'))).toBe(true);
+
+    const state = store.get()!;
+    expect(state.session.following).toEqual({ serviceJourneyId: 'journey:410', date: '2026-11-16', boardedAt: 'stop:Møhlenpris' });
+    expect(state.boarded).toEqual({ line: '410', destination: 'Ravnanger terminal' });
+    expect(state.plan).toBeNull();
+    // The same trip: the log goes on, with the answer in it.
+    expect(state.log.events.length).toBe(before.log.events.length + 1);
+    expect(state.session.answers.at(-1)).toMatchObject({ yes: true, source: 'traveller', question: { kind: 'boarded' } });
+  });
+
+  it('cannot go on when no trip is going', () => {
+    const store = createOnBoardStore(world().look);
+    expect(store.board({ serviceJourneyId: 'journey:410', date: '2026-11-16', line: '410', destination: '', stop: { id: 's', name: 's' }, platform: null, departure: at('16:00') })).toBe(false);
+  });
+
   it('tells those who listen when it changes', async () => {
     const { store } = boardThe50E();
     const listener = jest.fn();

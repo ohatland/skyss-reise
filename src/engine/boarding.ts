@@ -35,20 +35,26 @@ export interface BoardingStop {
  * that stretch, from `passedSeconds` back to BOARDING_AHEAD_SECONDS ahead.
  * One list per stop by name, the stops in the order the paths have them, and each
  * vehicle once per stop however many paths ride it.
+ *
+ * With `everyStop`, the stops where the paths change vehicle are listed too,
+ * for a traveller who waits at one of them.
  */
 export function boardingChoices(
   paths: TripPath[],
   ridesFor: (leg: TransitLeg) => Ride[],
   now: Date,
   passedSeconds: number,
+  everyStop = false,
 ): BoardingStop[] {
   const from = now.getTime() - passedSeconds * 1000;
   const to = now.getTime() + BOARDING_AHEAD_SECONDS * 1000;
   const stops = new Map<string, { stop: StopRef; byVehicle: Map<string, BoardingChoice> }>();
 
-  for (const path of paths) {
-    const first = path.legs.find((leg): leg is TransitLeg => leg.kind === 'transit');
-    if (!first) continue;
+  const legs = paths.flatMap((path) => {
+    const transit = path.legs.filter((leg): leg is TransitLeg => leg.kind === 'transit');
+    return everyStop ? transit : transit.slice(0, 1);
+  });
+  for (const first of legs) {
     // By name: a terminal is several stop places with one name, and to the traveller it is one stop.
     let at = stops.get(first.from.name);
     if (!at) {
