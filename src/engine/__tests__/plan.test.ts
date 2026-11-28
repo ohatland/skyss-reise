@@ -63,9 +63,12 @@ const routes: SavedRoutes = {
   walkOverrides: {},
 };
 
-/** The afternoon in the approved sketch: the 57 and the walk both reach the same 50E. */
+/**
+ * The afternoon in the approved sketch: the 57 and the walk both reach the same 50E.
+ * The 57 is at Birkelandsskiftet 1:20 before the 50E leaves; the minute between the platforms is not taken off.
+ */
 const afternoon: StopCall[] = [
-  ...journey('57', '57', [[grana, '15:21', { expected: '15:23' }], [birkelandsskiftet, '15:25', { expected: '15:26:40', platform: 'C' }]]),
+  ...journey('57', '57', [[grana, '15:21', { expected: '15:23' }], [birkelandsskiftet, '15:25', { expected: '15:27:40', platform: 'C' }]]),
   ...journey('50E', '50E', [[birkelandsskiftet, '15:29', { platform: 'D' }], [mohlenpris, '15:57', { expected: '15:57:50' }]]),
   ...journey('410', '410', [[mohlenpris, '16:00'], [krokasskiftet, '16:35']]),
   ...journey('23E', '23E', [[kokstadskiftet, '16:03'], [storavatnet, '16:30', { platform: 'B' }]], { realtime: false, started: false }),

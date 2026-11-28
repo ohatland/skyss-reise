@@ -5,11 +5,13 @@ import {
   defaultTripType,
   labelsOnEveryCard,
   missedTransferText,
+  transferSpoken,
+  transferWalkLine,
   typicalDelayText,
   walkMinutes,
   walkText,
 } from '@/core/front-page';
-import type { PlannedTrip, RideRow, WalkRow } from '@/engine/trips';
+import type { PlannedTrip, RideRow, Transfer, WalkRow } from '@/engine/trips';
 
 const work = { id: 'place:work', name: 'Jobb' };
 const krokas = { id: 'NSR:StopPlace:32541', name: 'Krokåsskiftet' };
@@ -145,7 +147,7 @@ describe('missedTransferText', () => {
   const changeTo = (marginSeconds: number, arrivalIfMissed: string | null): RideRow => ({
     ...ride(grana, birkeland),
     serviceJourneyId: `SJ:${marginSeconds}`,
-    transfer: { marginSeconds, status: marginSeconds < 0 ? 'missed' : marginSeconds > 180 ? 'good' : 'tight', walkSeconds: 0, arrivalIfMissed },
+    transfer: { marginSeconds, status: marginSeconds < 0 ? 'missed' : marginSeconds > 180 ? 'good' : 'tight', walkSeconds: 0, walkCounted: false, arrivalIfMissed },
   });
 
   it('tells when the traveller is there if a transfer forecast as missed is not caught', () => {
@@ -167,5 +169,43 @@ describe('missedTransferText', () => {
   it('tells of the first missed transfer when a trip has two', () => {
     const twice = trip({ rows: [ride(), changeTo(-27, '2026-11-16T18:26:00Z'), changeTo(-43, '2026-11-16T18:22:00Z')] });
     expect(missedTransferText(twice)).toBe('Rekker du den ikke: fremme 19:26');
+  });
+});
+
+describe('the walk under a transfer time', () => {
+  const transfer = (marginSeconds: number, walkSeconds: number, walkCounted = false): Transfer => ({
+    marginSeconds,
+    status: marginSeconds < 0 ? 'missed' : marginSeconds > 180 ? 'good' : 'tight',
+    walkSeconds,
+    walkCounted,
+    arrivalIfMissed: null,
+  });
+
+  it('is the walk between the platforms, written as the transfer time is', () => {
+    expect(transferWalkLine(transfer(260, 152))).toEqual({ time: '2:32', longerThanTransfer: false });
+    expect(transferWalkLine(transfer(260, 40))).toEqual({ time: '0:40', longerThanTransfer: false });
+  });
+
+  it('is marked when the walk is longer than the transfer time, and not when they are the same', () => {
+    expect(transferWalkLine(transfer(108, 152))).toEqual({ time: '2:32', longerThanTransfer: true });
+    expect(transferWalkLine(transfer(152, 152))).toEqual({ time: '2:32', longerThanTransfer: false });
+    expect(transferWalkLine(transfer(-10, 40))).toEqual({ time: '0:40', longerThanTransfer: true });
+  });
+
+  it('is not shown for a walk of less than half a minute, or where there is none', () => {
+    expect(transferWalkLine(transfer(260, 30))).toEqual({ time: '0:30', longerThanTransfer: false });
+    expect(transferWalkLine(transfer(260, 29))).toBeNull();
+    expect(transferWalkLine(transfer(260, 0))).toBeNull();
+  });
+
+  it('is not shown for a walk between two stops, which has a row of its own and is taken off already', () => {
+    expect(transferWalkLine(transfer(93, 536, true))).toBeNull();
+  });
+
+  it('is told to the screen reader after the transfer time, where it is shown', () => {
+    expect(transferSpoken(transfer(108, 152))).toBe('overgangstid 1:48, gange 2:32');
+    expect(transferSpoken(transfer(260, 0))).toBe('overgangstid 4:20');
+    expect(transferSpoken(transfer(93, 536, true))).toBe('overgangstid 1:33');
+    expect(transferSpoken(transfer(-10, 20))).toBe('overgangstid −0:10');
   });
 });

@@ -47,6 +47,11 @@ export interface SeenChange {
   from: ChangeEnd;
   to: ChangeEnd;
   walkSeconds: number;
+  /**
+   * Whether the walk was taken off the transfer times shown. Left out in logs
+   * from before 28 November 2026, when every walk was.
+   */
+  walkCounted?: boolean;
   first: Forecast;
   last: Forecast;
 }
@@ -138,6 +143,9 @@ export function startLog(tripType: TripTypeId, at: Date): TripLog {
 const changeKey = (from: VehicleRef, fromStop: string, to: VehicleRef, toStop: string) =>
   `${from.serviceJourneyId}@${from.date}:${fromStop}>${to.serviceJourneyId}@${to.date}:${toStop}`;
 
+/** Whether the walk was taken off the transfer times shown for the change. A log from before the field has every walk taken off. */
+const walkCountedIn = (change: SeenChange): boolean => change.walkCounted ?? true;
+
 const keyOf = (change: SeenChange) => changeKey(change.from, change.from.stop.id, change.to, change.to.stop.id);
 
 /** The changes of vehicle a trip makes, with the transfer time it shows for each. */
@@ -161,6 +169,7 @@ function changesOf(trip: PlannedTrip, at: string): [string, SeenChange][] {
           from: end(before, before.to, before.toPlatform),
           to: end(row, row.from, row.fromPlatform),
           walkSeconds: row.transfer.walkSeconds,
+          walkCounted: row.transfer.walkCounted,
           first: forecast,
           last: forecast,
         },
@@ -434,14 +443,21 @@ export interface ReportTransfer {
   from: StopRef | null;
   to: StopRef | null;
   toPlatform: string | null;
-  /** The walking time the app counted on. Null when the app never showed the change. */
+  /** The walking time of the change, as the app had it. Null when the app never showed the change. */
   walkSeconds: number | null;
+  /**
+   * Whether that walk is taken off the transfer times here, shown and actual
+   * alike: a walk between two stops is, one between platforms at a stop is not.
+   * Null when the app never showed the change.
+   */
+  walkCounted: boolean | null;
   /** The transfer time the app showed the first time, and the last time before the change. */
   firstForecast: Forecast | null;
   lastForecast: Forecast | null;
   /**
    * How it went: from when the vehicle actually arrived to when the next
-   * actually left, less the walk. Null until both are measured, and for a
+   * actually left, less the walk where the shown transfer times had it taken
+   * off, so that the two compare. Null until both are measured, and for a
    * change that was not made.
    */
   actualMarginSeconds: number | null;
@@ -473,6 +489,8 @@ export interface PlanTransfer {
   toPlatform: string | null;
   marginSeconds: number;
   walkSeconds: number;
+  /** Whether the walk is taken off the transfer time. */
+  walkCounted: boolean;
   /** Whether the traveller made this change. */
   made: boolean;
 }
@@ -566,6 +584,7 @@ export function tripReport(log: TripLog): TripReport {
       toPlatform: change.to.platform,
       marginSeconds: change.first.marginSeconds,
       walkSeconds: change.walkSeconds,
+      walkCounted: walkCountedIn(change),
       made: madeKeys.has(key),
     })),
     followed:
@@ -578,8 +597,11 @@ export function tripReport(log: TripLog): TripReport {
     const arrived = left.arrival?.actual;
     const departed = boarded.departure?.actual;
     const walkSeconds = change.seen?.walkSeconds ?? null;
+    const walkCounted = change.seen ? walkCountedIn(change.seen) : null;
     const actualMarginSeconds =
-      arrived && departed && walkSeconds !== null ? (ms(departed) - ms(arrived)) / 1000 - walkSeconds : null;
+      arrived && departed && walkSeconds !== null
+        ? (ms(departed) - ms(arrived)) / 1000 - (walkCounted ? walkSeconds : 0)
+        : null;
     return {
       made: true,
       at: change.at,
@@ -588,6 +610,7 @@ export function tripReport(log: TripLog): TripReport {
       to: boarded.from,
       toPlatform: boarded.fromPlatform,
       walkSeconds,
+      walkCounted,
       firstForecast: change.seen?.first ?? null,
       lastForecast: change.seen?.last ?? null,
       actualMarginSeconds,
@@ -605,6 +628,7 @@ export function tripReport(log: TripLog): TripReport {
       to: change.to.stop,
       toPlatform: change.to.platform,
       walkSeconds: change.walkSeconds,
+      walkCounted: walkCountedIn(change),
       firstForecast: change.first,
       lastForecast: change.last,
       actualMarginSeconds: null,

@@ -115,19 +115,29 @@ describe('a trip home from work with one change', () => {
         from: mohlenpris,
         to: mohlenpris,
         toPlatform: 'S',
+        // The walk across the road is with the change, and taken off neither what was shown nor how it went.
         walkSeconds: 152,
-        // 15:58:10 to 16:02:30 less the walk, when first shown.
-        firstForecast: { at: clock('15:40'), marginSeconds: 108 },
-        // 15:58:50 to 16:02:30 less the walk, at the last look before the change.
-        lastForecast: { at: clock('15:59:30'), marginSeconds: 68 },
-        // The 50E was there at 15:58:50 and the 410 left at 16:02:40: 230 seconds less the walk.
-        actualMarginSeconds: 78,
-        actualStatus: 'tight',
+        walkCounted: false,
+        // 15:58:10 to 16:02:30, when first shown.
+        firstForecast: { at: clock('15:40'), marginSeconds: 260 },
+        // 15:58:50 to 16:02:30, at the last look before the change.
+        lastForecast: { at: clock('15:59:30'), marginSeconds: 220 },
+        // The 50E was there at 15:58:50 and the 410 left at 16:02:40.
+        actualMarginSeconds: 230,
+        actualStatus: 'good',
         asRecommended: true,
         // What the plan had when the traveller boarded.
-        planMarginSeconds: 108,
+        planMarginSeconds: 260,
       },
     ]);
+  });
+
+  it('takes the walk off how the change went for a log from before the walk between platforms was left out', () => {
+    // Such a log has no word on whether the walk was counted: it was, in what was shown too.
+    const old: TripLog = JSON.parse(JSON.stringify(wholeTrip(), (key, value) => (key === 'walkCounted' ? undefined : value)));
+    // 15:58:50 to 16:02:40 is 230 seconds, less 152 across the road.
+    expect(tripReport(old).transfers).toMatchObject([{ walkSeconds: 152, walkCounted: true, actualMarginSeconds: 78, actualStatus: 'tight' }]);
+    expect(tripReport(old).plan?.transfers).toMatchObject([{ walkSeconds: 152, walkCounted: true }]);
   });
 
   it('has the arrival against what the app first said', () => {
@@ -171,7 +181,7 @@ describe('a trip home from work with one change', () => {
         { serviceJourneyId: 'journey:50E', date: '2026-11-16', line: '50E', from: birkelandsskiftet, to: mohlenpris, departure: at('15:30:20'), arrival: at('15:58:10'), ridden: true },
         { serviceJourneyId: 'journey:a', date: '2026-11-16', line: '410', from: mohlenpris, to: krokasskiftet, departure: at('16:02:30'), arrival: at('16:35:20'), ridden: true },
       ],
-      transfers: [{ line: '410', from: mohlenpris, to: mohlenpris, toPlatform: 'S', marginSeconds: 108, walkSeconds: 152, made: true }],
+      transfers: [{ line: '410', from: mohlenpris, to: mohlenpris, toPlatform: 'S', marginSeconds: 260, walkSeconds: 152, walkCounted: false, made: true }],
       followed: true,
     });
   });
@@ -180,7 +190,7 @@ describe('a trip home from work with one change', () => {
     let log = startLog('fromWork', new Date(at('15:31')));
     log = observe(log, look('15:40', the50E('15:58:10'), on50E));
     // The 50E falls behind, and the plan becomes the next bus home.
-    log = observe(log, look('15:55', the50E('16:01:00'), on50E));
+    log = observe(log, look('15:55', the50E('16:03:32'), on50E));
 
     expect(log.planAtStart).toMatchObject({ at: clock('15:40'), trip: { arrival: clock('16:35:20') } });
     expect(log.firstEstimate).toMatchObject({ at: clock('15:40'), arrival: clock('16:35:20') });
@@ -191,14 +201,14 @@ describe('a trip home from work with one change', () => {
   it('tells that the plan was not followed when the traveller rode another vehicle', () => {
     let log = startLog('fromWork', new Date(at('15:31')));
     log = observe(log, look('15:40', the50E('15:58:10'), on50E));
-    log = observe(log, look('15:55', the50E('16:01:00'), on50E));
+    log = observe(log, look('15:55', the50E('16:03:32'), on50E));
     log = observe(log, look('16:21', vehicle('b', '410', [[mohlenpris, '16:20', { platform: 'S' }], [krokasskiftet, '16:53']], { left: 1 }), onLater, []));
     const report = tripReport(log);
 
-    expect(report.plan).toMatchObject({ followed: false, legs: [{ line: '50E', ridden: true }, { line: '410', ridden: false }], transfers: [{ made: false, marginSeconds: 108 }] });
+    expect(report.plan).toMatchObject({ followed: false, legs: [{ line: '50E', ridden: true }, { line: '410', ridden: false }], transfers: [{ made: false, marginSeconds: 260 }] });
     // The change that was lost is the plan's. The one made instead was not in it.
     expect(report.transfers.map((transfer) => [transfer.made, transfer.planMarginSeconds])).toEqual([
-      [false, 108],
+      [false, 260],
       [true, null],
     ]);
   });
@@ -232,13 +242,13 @@ describe('a trip home from work with one change', () => {
     expect(first.to).toEqual(mohlenpris);
     expect(first.arrival).toEqual({ aimed: at('15:57'), expected: at('15:58:10'), actual: null, lateSeconds: null });
     // Without the measured arrival there is no saying how the change went.
-    expect(tripReport(log).transfers[0]).toMatchObject({ made: true, lastForecast: { marginSeconds: 108 }, actualMarginSeconds: null, actualStatus: null });
+    expect(tripReport(log).transfers[0]).toMatchObject({ made: true, lastForecast: { marginSeconds: 260 }, actualMarginSeconds: null, actualStatus: null });
 
     // The 50E looked up again, while it is still under way, gives the time it was there.
     const again = look('16:04', the50E('15:59:10', 2), on50E).vehicle;
     log = observeVehicle(log, again!);
     expect(tripReport(log).legs[0].arrival).toEqual({ aimed: at('15:57'), expected: at('15:59:10'), actual: at('15:59:10'), lateSeconds: 130 });
-    expect(tripReport(log).transfers[0]).toMatchObject({ actualMarginSeconds: 58, actualStatus: 'tight' });
+    expect(tripReport(log).transfers[0]).toMatchObject({ actualMarginSeconds: 210, actualStatus: 'good' });
   });
 
   describe('a change that is lost', () => {
@@ -246,29 +256,29 @@ describe('a trip home from work with one change', () => {
     function lost(): TripLog {
       let log = startLog('fromWork', new Date(at('15:31')));
       log = observe(log, look('15:40', the50E('15:58:10'), on50E));
-      // 16:01:00 to 16:02:30 less the walk is 62 seconds too late. The next 410 is the trip.
-      return observe(log, look('15:55', the50E('16:01:00'), on50E));
+      // 16:03:32 is 62 seconds after the 410 leaves at 16:02:30. The next 410 is the trip.
+      return observe(log, look('15:55', the50E('16:03:32'), on50E));
     }
 
     it('is told, with what the app last showed for it', () => {
       const log = lost();
       expect(log.events.map((event) => event.kind)).toEqual(['boarded', 'recommendation', 'lost', 'recommendation']);
-      expect(log.events[2]).toEqual({ kind: 'lost', at: clock('15:55'), line: '410', stop: mohlenpris, marginSeconds: 108 });
+      expect(log.events[2]).toEqual({ kind: 'lost', at: clock('15:55'), line: '410', stop: mohlenpris, marginSeconds: 260 });
     });
 
     it('is in the report beside the change that was made instead', () => {
       const log = observe(lost(), look('16:21', vehicle('b', '410', [[mohlenpris, '16:20', { platform: 'S' }], [krokasskiftet, '16:53']], { left: 1 }), onLater, []));
 
       expect(tripReport(log).transfers).toMatchObject([
-        { made: false, at: clock('15:55'), line: '410', to: mohlenpris, firstForecast: { marginSeconds: 108 }, lastForecast: { marginSeconds: 108 }, actualMarginSeconds: null },
-        // 16:01:00 to 16:20:00 less the walk.
+        { made: false, at: clock('15:55'), line: '410', to: mohlenpris, firstForecast: { marginSeconds: 260 }, lastForecast: { marginSeconds: 260 }, actualMarginSeconds: null },
+        // 16:03:32 to 16:20:00.
         { made: true, at: clock('16:21'), line: '410', lastForecast: { at: clock('15:55'), marginSeconds: 988 }, asRecommended: true },
       ]);
     });
 
     it('is not lost after all when the traveller makes it', () => {
       const log = observe(lost(), look('16:03', the410({ left: 1 }), on410, []));
-      expect(tripReport(log).transfers).toMatchObject([{ made: true, line: '410', lastForecast: { marginSeconds: 108 }, asRecommended: false }]);
+      expect(tripReport(log).transfers).toMatchObject([{ made: true, line: '410', lastForecast: { marginSeconds: 260 }, asRecommended: false }]);
       expect(log.events.map((event) => event.kind)).toEqual(['boarded', 'recommendation', 'recommendation', 'changed', 'recommendation']);
     });
 
@@ -285,11 +295,11 @@ describe('a trip home from work with one change', () => {
       log = observe(log, look('16:03', the410({ left: 1 }), on410, []));
       expect(log.events.map((event) => event.kind)).toEqual(['boarded', 'recommendation', 'gotOff', 'recommendation', 'changed', 'recommendation']);
       expect(log.lost).toEqual({});
-      expect(tripReport(log).transfers).toMatchObject([{ made: true, line: '410', planMarginSeconds: 108 }]);
+      expect(tripReport(log).transfers).toMatchObject([{ made: true, line: '410', planMarginSeconds: 260 }]);
     });
 
     it('is told once, though the app looks again', () => {
-      const log = observe(lost(), look('15:56', the50E('16:01:00'), on50E));
+      const log = observe(lost(), look('15:56', the50E('16:03:32'), on50E));
       expect(log.events.filter((event) => event.kind === 'lost')).toHaveLength(1);
     });
 
@@ -325,7 +335,7 @@ describe('a trip home from work with one change', () => {
     // The change to the 410 is then logged against the journey that reports.
     log = observe(log, look('15:59:30', reporting.map((call, index) => (index === 1 ? { ...call, actualArrival: call.expectedArrival, actualDeparture: call.expectedDeparture } : call)), { ...on50E, serviceJourneyId: 'journey:50E-twin', gotOffAt: mohlenpris.id }));
     log = observe(log, look('16:03', the410({ left: 1 }), on410, []));
-    expect(tripReport(log).transfers).toMatchObject([{ made: true, line: '410', firstForecast: { at: clock('15:40'), marginSeconds: 108 }, asRecommended: true }]);
+    expect(tripReport(log).transfers).toMatchObject([{ made: true, line: '410', firstForecast: { at: clock('15:40'), marginSeconds: 260 }, asRecommended: true }]);
   });
 
   it('tells when the traveller did not change as the top trip said', () => {
@@ -336,7 +346,7 @@ describe('a trip home from work with one change', () => {
 
     expect(log.events[2]).toMatchObject({ kind: 'changed', asRecommended: false });
     // The app never showed that change, so it has no transfer time for it.
-    expect(tripReport(log).transfers).toMatchObject([{ made: true, walkSeconds: null, firstForecast: null, lastForecast: null, asRecommended: false }]);
+    expect(tripReport(log).transfers).toMatchObject([{ made: true, walkSeconds: null, walkCounted: null, firstForecast: null, lastForecast: null, asRecommended: false }]);
     expect(tripReport(log).legs[0].to).toEqual(mohlenpris);
   });
 
@@ -400,5 +410,54 @@ describe('a trip to work that ends with a walk', () => {
     // That is not where the top trip ended, so the app has no walk to count from there.
     expect(report.legs[0].to).toEqual(stop('Flyplassen'));
     expect(report.arrival).toMatchObject({ walkSecondsAfter: null, atDoor: clock('08:12') });
+  });
+});
+
+describe('a trip with a walk between two stops on the way', () => {
+  const byparken = stop('Byparken');
+  const strandkaien = stop('Strandkaien');
+  const kleppesto = stop('Kleppestø');
+  const routes: SavedRoutes = {
+    ...NO_ROUTES,
+    alternatives: [
+      {
+        key: 'boat',
+        tripType: 'fromWork',
+        legs: [ride('1', birkelandsskiftet, byparken, 'tram'), walk(byparken, strandkaien, 300), ride('490', strandkaien, kleppesto, 'water'), ride('400', kleppesto, krokasskiftet)],
+      },
+    ],
+    connections: [{ key: 'walk-birk', tripType: 'fromWork', anchor: birkelandsskiftet, legs: [walk(work, birkelandsskiftet, 1200)] }],
+  };
+  const tram = (options: { left: number; standing?: boolean }) =>
+    vehicle('1', '1', [[birkelandsskiftet, '13:29'], [byparken, '14:09', { expected: '14:10' }]], { ...options, transportMode: 'tram' });
+  const boat = (options: { left?: number } = {}) =>
+    vehicle('490', '490', [[strandkaien, '14:20', { expected: options.left ? '14:21' : '14:20' }], [kleppesto, '14:34']], { ...options, transportMode: 'water' });
+  const bus = journey('400', '400', [[kleppesto, '14:38'], [krokasskiftet, '14:47']]);
+  const onTram: Following = { serviceJourneyId: 'journey:1', date: '2026-11-16', boardedAt: birkelandsskiftet.id };
+  const onBoat: Following = { serviceJourneyId: 'journey:490', date: '2026-11-16', boardedAt: strandkaien.id };
+  const look = (now: string, journeyCalls: JourneyCall[], following: Following, calls: StopCall[]) =>
+    planOnBoard('fromWork', tripPaths(routes, 'fromWork'), journeyCalls, calls, routes, new Date(at(now)), following);
+
+  it('has that walk taken off both the transfer time shown and how the change went', () => {
+    let log = startLog('fromWork', new Date(at('13:30')));
+    log = observe(log, look('13:40', tram({ left: 1 }), onTram, [...boat(), ...bus]));
+    log = observe(log, look('14:11', tram({ left: 1, standing: true }), { ...onTram, gotOffAt: byparken.id }, [...boat(), ...bus]));
+    log = observe(log, look('14:22', boat({ left: 1 }), onBoat, bus));
+
+    expect(tripReport(log).transfers).toMatchObject([
+      {
+        made: true,
+        line: '490',
+        from: byparken,
+        to: strandkaien,
+        walkSeconds: 300,
+        walkCounted: true,
+        // 14:10 to 14:20 is 600 seconds, less 300 on foot.
+        firstForecast: { marginSeconds: 300 },
+        // The tram was there at 14:10 and the boat left at 14:21: 660 seconds, less the same walk.
+        actualMarginSeconds: 360,
+        actualStatus: 'good',
+      },
+    ]);
   });
 });

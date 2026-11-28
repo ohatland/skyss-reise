@@ -1,6 +1,7 @@
 import { osloOffsetMinutes } from '@/core/oslo-time';
 import { formatClock } from '@/core/time';
-import type { PlannedTrip, RideRow, TripRow, WalkRow } from '@/engine/trips';
+import { formatMargin } from '@/core/transfer';
+import type { PlannedTrip, RideRow, Transfer, TripRow, WalkRow } from '@/engine/trips';
 import type { StopRef, TripTypeId } from '@/model/types';
 
 /** Before this hour, Norwegian time, the app opens on "Til jobb"; from it, on "Fra jobb". */
@@ -69,6 +70,35 @@ export function walkText(row: WalkRow): string {
 /** The stop a vehicle is boarded at, with its platform where there is one. */
 export function boardingText(row: RideRow): string {
   return row.fromPlatform ? `${row.from.name}, plattform ${row.fromPlatform}` : row.from.name;
+}
+
+/** A walk between platforms shorter than this is not shown under the transfer time. */
+export const SHOWN_WALK_MIN_SECONDS = 30;
+
+/** The small line under a transfer time: the walk between the platforms, which is not taken off the transfer time. */
+export interface TransferWalkLine {
+  /** The walking time as the transfer time is written: "2:32". */
+  time: string;
+  /** The walk is longer than the transfer time, so the traveller has to hurry. The line is then yellow. */
+  longerThanTransfer: boolean;
+}
+
+/**
+ * What to show under a transfer time: the walk between the platforms, where
+ * it is not taken off the transfer time and is half a minute or more. Null
+ * for a walk between two stops, which has a row of its own and is taken off,
+ * and where there is no walk or one too short to tell. Decided by the
+ * traveller on 28 November 2026.
+ */
+export function transferWalkLine(transfer: Transfer): TransferWalkLine | null {
+  if (transfer.walkCounted || transfer.walkSeconds < SHOWN_WALK_MIN_SECONDS) return null;
+  return { time: formatMargin(transfer.walkSeconds), longerThanTransfer: transfer.walkSeconds > transfer.marginSeconds };
+}
+
+/** A transfer for the screen reader: "overgangstid 1:48, gange 2:32", the walk where it is shown. */
+export function transferSpoken(transfer: Transfer): string {
+  const walk = transferWalkLine(transfer);
+  return `overgangstid ${formatMargin(transfer.marginSeconds)}${walk ? `, gange ${walk.time}` : ''}`;
 }
 
 /** "Typisk fremme 6 min senere", or null when there is nothing to tell. */

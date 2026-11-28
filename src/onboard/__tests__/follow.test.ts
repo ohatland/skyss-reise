@@ -156,7 +156,7 @@ describe('to work, on the first bus', () => {
   it('shows a transfer missed by ten seconds in red, with when the traveller is there by the next departure', () => {
     const [, , , last] = plan('07:15').trips;
     expect(transfers(last)).toEqual([
-      { marginSeconds: -10, status: 'missed', walkSeconds: 0, arrivalIfMissed: clock(at('08:49')) },
+      { marginSeconds: -10, status: 'missed', walkSeconds: 0, walkCounted: false, arrivalIfMissed: clock(at('08:49')) },
     ]);
   });
 
@@ -421,7 +421,7 @@ describe('from work, changing at Møhlenpris', () => {
     { key: 'walk-birk', tripType: 'fromWork', anchor: birkelandsskiftet, legs: [walk(work, birkelandsskiftet, 1200)] },
     { key: 'bus-birk', tripType: 'fromWork', anchor: birkelandsskiftet, legs: [walk(work, grana, 240), ride('57', grana, birkelandsskiftet)] },
   ];
-  // Crossing the road at Møhlenpris takes 2:32.
+  // Crossing the road at Møhlenpris takes 2:32 by Entur. It is carried on the transfer for showing, and not taken off the transfer time.
   const routes: SavedRoutes = {
     ...NO_ROUTES,
     alternatives,
@@ -431,7 +431,7 @@ describe('from work, changing at Møhlenpris', () => {
   const paths = tripPaths(routes, 'fromWork');
 
   /** The 50E: left Birkelandsskiftet, and forecast at Møhlenpris at the given clock. It goes on to the bus station. */
-  const the50E = (expected = '15:58:10', options: Parameters<typeof vehicle>[3] = { left: 1 }) =>
+  const the50E = (expected = '16:00:42', options: Parameters<typeof vehicle>[3] = { left: 1 }) =>
     vehicle(
       '50E',
       '50E',
@@ -455,11 +455,11 @@ describe('from work, changing at Møhlenpris', () => {
   /** The trip by the next bus home, 19:18 after the 50E. Where the first one is too tight, it is the plan, on top. */
   const byTheNext = ['Fremme 16:53', '410 Møhlenpris S 19:18'];
 
-  it('has the transfer time left after walking, in seconds', () => {
-    // 15:58:10 to 16:02:30 is 260 seconds, less 152 to cross the road.
+  it('has the whole time from the vehicle is there until the next one leaves as transfer time, in seconds', () => {
+    // 16:00:42 to 16:02:30 is 108 seconds. The 152 across the road are not taken off.
     const [trip] = leaving('16:02:30');
     expect(card(trip)).toEqual(['Fremme 16:35', '410 Møhlenpris S 1:48']);
-    expect(transfers(trip)).toEqual([{ marginSeconds: 108, status: 'tight', walkSeconds: 152, arrivalIfMissed: clock(at('16:53')) }]);
+    expect(transfers(trip)).toEqual([{ marginSeconds: 108, status: 'tight', walkSeconds: 152, walkCounted: false, arrivalIfMissed: clock(at('16:53')) }]);
     expect(trip.to).toEqual(krokasskiftet);
   });
 
@@ -476,7 +476,7 @@ describe('from work, changing at Møhlenpris', () => {
 
   it('keeps a transfer missed by a second, in red, with when the next departure is there', () => {
     const [, trip] = leaving('16:00:41');
-    expect(transfers(trip)[0]).toEqual({ marginSeconds: -1, status: 'missed', walkSeconds: 152, arrivalIfMissed: clock(at('16:53')) });
+    expect(transfers(trip)[0]).toEqual({ marginSeconds: -1, status: 'missed', walkSeconds: 152, walkCounted: false, arrivalIfMissed: clock(at('16:53')) });
     expect(leaving('16:00:41').map(card)).toEqual([byTheNext, ['Fremme 16:35', '410 Møhlenpris S −0:01', 'Rekker du den ikke: fremme 16:53']]);
   });
 
@@ -486,7 +486,7 @@ describe('from work, changing at Møhlenpris', () => {
   });
 
   it('moves to the next departure when the transfer is missed by 61 seconds', () => {
-    // 15:58:10 to 16:20:00 is 1310 seconds, less 152.
+    // 16:00:42 to 16:20:00 is 1158 seconds.
     expect(leaving('15:59:41').map(card)).toEqual([byTheNext]);
   });
 
@@ -500,20 +500,20 @@ describe('from work, changing at Møhlenpris', () => {
     const calls = [...home('a', '16:01:40', '16:35'), ...next];
     const as = (expected: string) => plan('15:40', the50E(expected), calls).trips.map(card);
 
-    expect(as('15:55:38')).toEqual([['Fremme 16:35', '410 Møhlenpris S 3:30']]);
-    expect(transfers(plan('15:40', the50E('15:55:38'), calls).trips[0])[0].status).toBe('good');
-    expect(as('15:58:08')).toEqual([['Fremme 16:35', '410 Møhlenpris S 1:00']]);
-    expect(transfers(plan('15:40', the50E('15:58:08'), calls).trips[0])[0].status).toBe('tight');
+    expect(as('15:58:10')).toEqual([['Fremme 16:35', '410 Møhlenpris S 3:30']]);
+    expect(transfers(plan('15:40', the50E('15:58:10'), calls).trips[0])[0].status).toBe('good');
+    expect(as('16:00:40')).toEqual([['Fremme 16:35', '410 Møhlenpris S 1:00']]);
+    expect(transfers(plan('15:40', the50E('16:00:40'), calls).trips[0])[0].status).toBe('tight');
     // Once it is red, the trip by the next bus is the plan, on top.
-    expect(as('15:59:38')).toEqual([
+    expect(as('16:02:10')).toEqual([
       ['Fremme 16:53', '410 Møhlenpris S 17:50'],
       ['Fremme 16:35', '410 Møhlenpris S −0:30', 'Rekker du den ikke: fremme 16:53'],
     ]);
-    expect(as('16:00:08')).toEqual([
+    expect(as('16:02:40')).toEqual([
       ['Fremme 16:53', '410 Møhlenpris S 17:20'],
       ['Fremme 16:35', '410 Møhlenpris S −1:00', 'Rekker du den ikke: fremme 16:53'],
     ]);
-    expect(as('16:00:09')).toEqual([['Fremme 16:53', '410 Møhlenpris S 17:19']]);
+    expect(as('16:02:41')).toEqual([['Fremme 16:53', '410 Møhlenpris S 17:19']]);
   });
 
   it('counts with the next vehicle being late too', () => {
@@ -522,10 +522,13 @@ describe('from work, changing at Møhlenpris', () => {
     expect(plan('15:40', the50E(), late).trips.map(card)).toEqual([['Fremme 16:36', '410 Møhlenpris S 0:18']]);
   });
 
-  it('counts with the time the traveller has set for the walk before the one from Entur', () => {
+  it('carries the time the traveller has set for the walk before the one from Entur, and takes neither off', () => {
     const quick: SavedRoutes = { ...routes, walkOverrides: { 'quay:Møhlenpris:N>quay:Møhlenpris:S': 60 } };
-    const { trips } = planOnBoard('fromWork', paths, the50E(), home('a', '16:00:41', '16:35'), quick, new Date(at('15:40')), on50E);
+    const { trips } = planOnBoard('fromWork', paths, the50E(), home('a', '16:02:13', '16:35'), quick, new Date(at('15:40')), on50E);
+    // 16:00:42 to 16:02:13, whichever walking time is known.
     expect(trips.map(card)).toEqual([['Fremme 16:35', '410 Møhlenpris S 1:31']]);
+    expect(transfers(trips[0])[0]).toMatchObject({ walkSeconds: 60, walkCounted: false });
+    expect(transfers(plan('15:40', the50E(), home('a', '16:02:13', '16:35')).trips[0])[0]).toMatchObject({ marginSeconds: 91, walkSeconds: 152, walkCounted: false });
   });
 
   it('skips a departure onward that is cancelled', () => {
@@ -537,21 +540,21 @@ describe('from work, changing at Møhlenpris', () => {
   describe('at the last stop of the journey', () => {
     /** A 50E that ends at Møhlenpris. */
     const ending = (options: Parameters<typeof vehicle>[3]) =>
-      vehicle('50E', '50E', [[birkelandsskiftet, '15:30', { platform: 'D' }], [mohlenpris, '15:57', { expected: '15:58:10', platform: 'N' }]], options);
+      vehicle('50E', '50E', [[birkelandsskiftet, '15:30', { platform: 'D' }], [mohlenpris, '15:57', { expected: '16:00:42', platform: 'N' }]], options);
     const calls = [...home('a', '16:02:30', '16:35'), ...next];
 
     it('changes there as at any other stop', () => {
       const followed = plan('15:40', ending({ left: 1 }), calls);
-      expect(stopsAhead(followed)).toEqual(['Møhlenpris 15:58']);
+      expect(stopsAhead(followed)).toEqual(['Møhlenpris 16:00']);
       expect(followed.trips.map(card)).toEqual([['Fremme 16:35', '410 Møhlenpris S 1:48']]);
     });
 
     it('still offers the stop when the vehicle is there and goes no further, counting from when it arrived', () => {
-      // Entur has measured the arrival at 15:58:40, half a minute after its last forecast.
+      // Entur has measured the arrival at 16:01:12, half a minute after its last forecast.
       const arrived = ending({ left: 1, standing: true }).map((call) =>
-        call.stopPlaceId === mohlenpris.id ? { ...call, actualArrival: at('15:58:40') } : call,
+        call.stopPlaceId === mohlenpris.id ? { ...call, actualArrival: at('16:01:12') } : call,
       );
-      const followed = plan('16:00', arrived, calls);
+      const followed = plan('16:01:30', arrived, calls);
 
       expect(followed.vehicle?.stops.map((ahead) => ahead.passed)).toEqual([false]);
       expect(followed.trips.map(card)).toEqual([['Fremme 16:35', '410 Møhlenpris S 1:18']]);
@@ -570,21 +573,21 @@ describe('from work, changing at Møhlenpris', () => {
   });
 
   describe('when the traveller has got off and waits', () => {
-    // The 50E was at Møhlenpris at 15:58:10 and has left for the bus station.
-    const gone = the50E('15:58:10', { left: 2 });
+    // The 50E was at Møhlenpris at 16:00:42 and has left for the bus station.
+    const gone = the50E('16:00:42', { left: 2 });
     const calls = [...home('a', '16:02:30', '16:35'), ...next];
 
     it('has nothing to offer from the vehicle, which has left the stop', () => {
-      const followed = plan('15:59:30', gone, calls);
+      const followed = plan('16:01:30', gone, calls);
       expect(followed.vehicle?.stops).toEqual([]);
       expect(followed.trips).toEqual([]);
     });
 
     it('keeps the ways on from the stop when told that the traveller got off there', () => {
-      const followed = plan('15:59:30', gone, calls, { ...on50E, gotOffAt: mohlenpris.id });
+      const followed = plan('16:01:30', gone, calls, { ...on50E, gotOffAt: mohlenpris.id });
 
-      expect(followed.vehicle?.gotOff).toMatchObject({ stop: mohlenpris, passed: true, arrival: { actual: at('15:58:10') } });
-      expect(stopsAhead(followed)).toEqual(['Møhlenpris 15:58']);
+      expect(followed.vehicle?.gotOff).toMatchObject({ stop: mohlenpris, passed: true, arrival: { actual: at('16:00:42') } });
+      expect(stopsAhead(followed)).toEqual(['Møhlenpris 16:00']);
       expect(followed.trips.map(card)).toEqual([['Fremme 16:35', '410 Møhlenpris S 1:48']]);
     });
 
@@ -612,7 +615,7 @@ describe('from work, changing at Møhlenpris', () => {
       ...routes,
       alternatives: [...alternatives, { key: 'busstasjonen', tripType: 'fromWork', legs: [ride('50E', birkelandsskiftet, busstasjonen), ride('400, 410', busstasjonen, krokasskiftet)] }],
     };
-    /** The 50E is at Møhlenpris at 15:58:10 and at the bus station at 16:05. */
+    /** The 50E is at Møhlenpris at 16:00:42 and at the bus station at 16:05. */
     const look = (atMohlenpris: string, fromStation: string, arrives = '16:50', later: StopCall[] = []) =>
       planOnBoard(
         'fromWork',
@@ -627,7 +630,7 @@ describe('from work, changing at Møhlenpris', () => {
     const viaStation = (margin: string) => ['Fremme 16:50', `400 Bergen busstasjon ${margin}`];
 
     it('is the trip that is there first when every change has a minute to spare', () => {
-      // 15:58:10 to 16:01:42 less 152 seconds is a minute exactly.
+      // 16:00:42 to 16:01:42 is a minute exactly.
       const followed = look('16:01:42', '16:10');
       expect(followed.trips.map(card)).toEqual([viaMohlenpris('1:00'), viaStation('5:00')]);
       expect(followed.activePlan).toBe(followed.trips[0]);
@@ -644,7 +647,7 @@ describe('from work, changing at Møhlenpris', () => {
 
     it('is the next departure the same way when that is there before any other trip with a minute to spare', () => {
       const followed = look('16:01:41', '16:10', '16:50', home('b', '16:06', '16:39'));
-      // 15:58:10 to 16:06:00 less the walk. The bus at 16:01:41 is still a card, since it is caught by the forecast.
+      // 16:00:42 to 16:06:00. The bus at 16:01:41 is still a card, since it is caught by the forecast.
       expect(followed.trips.map(card)).toEqual([['Fremme 16:39', '410 Møhlenpris S 5:18'], viaMohlenpris('0:59'), viaStation('5:00')]);
       expect(followed.planHolds).toBe('withMargin');
     });
@@ -679,7 +682,7 @@ describe('from work, changing at Møhlenpris', () => {
       const as = (expected: string) =>
         card(planOnBoard('fromWork', tripPaths(both, 'fromWork'), the50E(expected), calls, both, new Date(at('15:40')), on50E).activePlan!)[0];
       // A second later at Møhlenpris, and the plan is the bus station. A second earlier again, and it is back.
-      expect([as('15:58:10'), as('15:58:11'), as('15:58:10')]).toEqual(['Fremme 16:35', 'Fremme 16:50', 'Fremme 16:35']);
+      expect([as('16:00:42'), as('16:00:43'), as('16:00:42')]).toEqual(['Fremme 16:35', 'Fremme 16:50', 'Fremme 16:35']);
     });
 
     describe('and the cards kept for "show more"', () => {
@@ -785,7 +788,7 @@ describe('from work, changing at Møhlenpris', () => {
     });
 
     it('gives way when a change of it has less than a minute left', () => {
-      // 15:58:10 to 16:01:42 less the walk is a minute, and to 16:01:41 a second less.
+      // 16:00:42 to 16:01:42 is a minute, and to 16:01:41 a second less.
       expect(look({ a: ['16:01:42', '16:35:20'] }, first.memory).planReason).toBe('held');
 
       const failed = look({ a: ['16:01:41', '16:35:20'] }, first.memory);
@@ -821,7 +824,7 @@ describe('from work, changing at Møhlenpris', () => {
     });
 
     it('is held when the traveller has got off, and is what is left of it when they are on its next vehicle', () => {
-      const waiting = look({ following: { ...on50E, gotOffAt: mohlenpris.id }, journey: the50E('15:58:10', { left: 2 }), c: ['16:25', '16:35:20'] }, first.memory);
+      const waiting = look({ following: { ...on50E, gotOffAt: mohlenpris.id }, journey: the50E('16:00:42', { left: 2 }), c: ['16:25', '16:35:20'] }, first.memory);
       expect(waiting.planReason).toBe('held');
 
       const the410 = vehicle('a', '410', [[mohlenpris, '16:02:30', { platform: 'S' }], [krokasskiftet, '16:35:20']], { left: 1 });
@@ -864,8 +867,9 @@ describe('from work, changing at Møhlenpris', () => {
   });
 
   describe('a change that was shown and then given up', () => {
-    const calls = [...home('a', '16:02:30', '16:35'), ...next];
-    /** A look with the 50E forecast at Møhlenpris at the given clock. The bus home leaves at 16:02:30, 2:32 away. */
+    // The bus home leaves at 15:59:58, and the next one at 16:17:28.
+    const calls = [...home('a', '15:59:58', '16:35'), ...home('next', '16:17:28', '16:53')];
+    /** A look with the 50E forecast at Møhlenpris at the given clock. */
     const look = (atMohlenpris: string, memory: PlanMemory | null) =>
       planOnBoard('fromWork', paths, the50E(atMohlenpris), calls, routes, new Date(at('15:40')), on50E, memory);
     const cards = (followed: OnBoardPlan) => followed.trips.map(card);
@@ -950,14 +954,14 @@ describe('from work, changing at Møhlenpris', () => {
   it('follows the bus from Grana, which is part of the way from work to the stop', () => {
     const the57 = vehicle('57', '57', [[grana, '15:21', { expected: '15:23' }], [birkelandsskiftet, '15:25', { expected: '15:26:40', platform: 'C' }]], { left: 1 });
     const calls = [
-      ...journey('50E', '50E', [[birkelandsskiftet, '15:29', { platform: 'D' }], [mohlenpris, '15:57', { expected: '15:57:50', platform: 'N' }]]),
+      ...journey('50E', '50E', [[birkelandsskiftet, '15:29', { platform: 'D' }], [mohlenpris, '15:57', { expected: '16:00:22', platform: 'N' }]]),
       ...home('a', '16:02:30', '16:35'),
     ];
     const followed = plan('15:24', the57, calls, { serviceJourneyId: 'journey:57', date: '2026-11-16', boardedAt: grana.id });
 
     expect(heading(followed)).toBe('Du er på 57 mot Birkelandsskiftet');
     expect(stopsAhead(followed)).toEqual(['Birkelandsskiftet 15:26']);
-    // 15:26:40 to 15:29:00, and 15:57:50 to 16:02:30 less 152 seconds.
+    // 15:26:40 to 15:29:00, and 16:00:22 to 16:02:30. The walk across the road is not taken off.
     expect(followed.trips.map(card)).toEqual([['Fremme 16:35', '50E Birkelandsskiftet D 2:20', '410 Møhlenpris S 2:08']]);
   });
 
@@ -969,7 +973,7 @@ describe('from work, changing at Møhlenpris', () => {
       '50E',
       [
         [birkelandsskiftet, '23:40', { platform: 'D' }],
-        [mohlenpris, '00:07', { expected: '00:08:10', platform: 'N', day: nextDay }],
+        [mohlenpris, '00:07', { expected: '00:10:42', platform: 'N', day: nextDay }],
         [busstasjonen, '00:15', { day: nextDay }],
       ],
       { left: 1 },
@@ -980,10 +984,10 @@ describe('from work, changing at Møhlenpris', () => {
 
     it('counts the transfer time across the change of date', () => {
       const followed = plan('23:50', night, nightBus('a', '00:12', '00:45'));
-      // 00:08:10 to 00:12:00 is 230 seconds, less 152.
+      // 00:10:42 to 00:12:00 is 78 seconds.
       expect(followed.trips.map(card)).toEqual([['Fremme 00:45', '410 Møhlenpris S 1:18']]);
       expect(followed.trips[0].arrival).toBe(clock(at('00:45', nextDay)));
-      expect(stopsAhead(followed)).toEqual(['Møhlenpris 00:08']);
+      expect(stopsAhead(followed)).toEqual(['Møhlenpris 00:10']);
     });
 
     it('does not take a bus that left before midnight because its clock reads higher', () => {
@@ -994,7 +998,7 @@ describe('from work, changing at Møhlenpris', () => {
     it('keeps following after midnight a vehicle that started the day before', () => {
       const now = new Date(at('00:05', nextDay));
       const followed = planOnBoard('fromWork', paths, night, nightBus('a', '00:12', '00:45'), routes, now, on50E);
-      expect(stopsAhead(followed)).toEqual(['Møhlenpris 00:08']);
+      expect(stopsAhead(followed)).toEqual(['Møhlenpris 00:10']);
       expect(followed.trips.map(card)).toEqual([['Fremme 00:45', '410 Møhlenpris S 1:18']]);
     });
 

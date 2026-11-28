@@ -73,6 +73,11 @@ describe('one transfer', () => {
   const path = [ride('50E', birkelandsskiftet, mohlenpris), ride('400, 410', mohlenpris, krokasskiftet)];
   const first = journey('50E', '50E', [
     [birkelandsskiftet, '15:30', { platform: 'D' }],
+    [mohlenpris, '15:57', { expected: '16:00:42', platform: 'N' }],
+  ]);
+  /** The same bus two and a half minutes earlier at Møhlenpris. */
+  const earlier = journey('50E', '50E', [
+    [birkelandsskiftet, '15:30', { platform: 'D' }],
     [mohlenpris, '15:57', { expected: '15:58:10', platform: 'N' }],
   ]);
   /** A bus home leaving Møhlenpris, from the other side of the road, at the given clock. */
@@ -81,18 +86,20 @@ describe('one transfer', () => {
       [mohlenpris, departs, { platform: 'S' }],
       [krokasskiftet, arrives],
     ]);
+  /** Entur's time across the road. It is shown with the transfer time, and not taken off it. */
   const crossing = { transferWalks: [transferWalk(mohlenpris, 'N', mohlenpris, 'S', 152)] };
 
-  it('has the transfer time left after walking, in seconds, from the forecasts', () => {
+  it('has the whole time from arrival to departure as transfer time, in seconds, from the forecasts', () => {
     const [trip] = trips(path, [...first, ...home('a', '16:02:30', '16:35:20')], '15:00', crossing);
 
-    // 15:58:10 to 16:02:30 is 260 seconds, less 152 to cross the road.
+    // 16:00:42 to 16:02:30 is 108 seconds. The 152 across the road are carried along, not taken off.
     expect(table(trip)).toEqual(['50E Birkelandsskiftet D', '410 Møhlenpris S 1:48']);
     const [, second] = trip.rows;
     expect(second.kind === 'ride' && second.transfer).toEqual({
       marginSeconds: 108,
       status: 'tight',
       walkSeconds: 152,
+      walkCounted: false,
       arrivalIfMissed: null,
     });
     expect(trip.arrival).toBe(clock(at('16:35:20')));
@@ -114,7 +121,7 @@ describe('one transfer', () => {
 
   it('does not offer a transfer missed by a second before departure, but the next departure', () => {
     const [trip] = trips(path, [...first, ...home('a', '16:00:41', '16:33'), ...home('b', '16:20', '16:53')], '15:00', crossing);
-    // 15:58:10 to 16:20:00 is 1310 seconds, less 152.
+    // 16:00:42 to 16:20:00 is 1158 seconds.
     expect(table(trip)).toEqual(['50E Birkelandsskiftet D', '410 Møhlenpris S 19:18']);
     expect(formatClock(trip.arrival)).toBe('16:53');
   });
@@ -126,7 +133,7 @@ describe('one transfer', () => {
   it('never has a negative transfer time before departure, on any transfer of the trip', () => {
     const three = [ride('50E', birkelandsskiftet, mohlenpris), ride('400, 410', mohlenpris, storavatnet), ride('400', storavatnet, krokasskiftet)];
     const calls = [
-      ...first,
+      ...earlier,
       ...journey('on', '410', [[mohlenpris, '16:02', { platform: 'N' }], [storavatnet, '16:15:20']]),
       ...journey('missed', '400', [[storavatnet, '16:15'], [krokasskiftet, '16:35']]),
       ...journey('caught', '400', [[storavatnet, '16:35'], [krokasskiftet, '16:55']]),
@@ -150,6 +157,7 @@ describe('one transfer', () => {
         marginSeconds: -1,
         status: 'missed',
         walkSeconds: 152,
+        walkCounted: false,
         arrivalIfMissed: clock(at('16:53')),
       });
       expect(formatClock(trip.arrival)).toBe('16:33');
@@ -190,7 +198,7 @@ describe('one transfer', () => {
       const [trip] = trips(
         twoWays,
         [
-          ...first,
+          ...earlier,
           ...journey('just-missed', '410', [[mohlenpris, '15:57:50', { platform: 'N' }], [storavatnet, '16:10']]),
           ...journey('caught', '400', [[mohlenpris, '16:01', { platform: 'N' }], [storavatnet, '16:12']]),
           ...journey('last', '400', [[storavatnet, '16:20'], [krokasskiftet, '16:40']]),
@@ -204,14 +212,14 @@ describe('one transfer', () => {
   });
 
   it('does not take a departure that leaves before the traveller arrives, however short the walk', () => {
-    expect(trips(path, [...first, ...home('a', '15:57:00', '16:30')], '15:00')).toEqual([]);
+    expect(trips(path, [...earlier, ...home('a', '15:57:00', '16:30')], '15:00')).toEqual([]);
   });
 
   it('gives every reachable departure of the first vehicle a trip of its own', () => {
     const found = trips(
       path,
       [
-        ...first,
+        ...earlier,
         ...journey('50E-next', '50E', [[birkelandsskiftet, '15:40', { platform: 'D' }], [mohlenpris, '16:07', { platform: 'N' }]]),
         ...home('a', '16:05', '16:37'),
         ...home('b', '16:25', '16:57'),
@@ -235,7 +243,7 @@ describe('several transfers', () => {
   ];
   const bus57 = journey('57', '57', [
     [grana, '15:21', { expected: '15:23' }],
-    [birkelandsskiftet, '15:24', { expected: '15:26:30', platform: 'C' }],
+    [birkelandsskiftet, '15:24', { expected: '15:27:10', platform: 'C' }],
   ]);
   const bus50E = journey('50E', '50E', [
     [birkelandsskiftet, '15:30', { platform: 'D' }],
@@ -258,7 +266,7 @@ describe('several transfers', () => {
     expect(table(trip)).toEqual([
       'Gå Jobb → Grana 224 s',
       '57 Grana',
-      // 15:26:30 to 15:30:00 is 210 seconds, less 40 between the platforms.
+      // 15:27:10 to 15:30:00 is 170 seconds. The 40 between the platforms are not taken off.
       '50E Birkelandsskiftet D 2:50',
       // 15:58:10 to 16:03:00 with no walk.
       '410 Møhlenpris 4:50',
@@ -420,7 +428,9 @@ describe('from door to door', () => {
     // 14:09:31 to 14:20:00 is 629 seconds, less 536 on foot.
     expect(table(trip)).toEqual(['1 Birkelandsskiftet', 'Gå Byparken → Strandkaien 536 s', '490 Strandkaien 1:33', '400 Kleppestø 4:00']);
     expect(trip.rows[1]).toMatchObject({ kind: 'walk', position: 'between' });
-    expect(trip.rows[2]).toMatchObject({ transfer: { walkSeconds: 536, status: 'tight' } });
+    expect(trip.rows[2]).toMatchObject({ transfer: { marginSeconds: 93, walkSeconds: 536, walkCounted: true, status: 'tight' } });
+    // The change at Kleppestø is at one stop, with no walk known.
+    expect(trip.rows[3]).toMatchObject({ transfer: { marginSeconds: 240, walkSeconds: 0, walkCounted: false } });
 
     const [faster] = trips(viaBoat, calls, '13:00', { walkOverrides: { 'stop:Byparken>stop:Strandkaien': 400 } });
     expect(table(faster)[2]).toBe('490 Strandkaien 3:49');
@@ -438,25 +448,50 @@ describe('walking between platforms', () => {
     transferWalk(storavatnet, 'B', storavatnet, 'B', 0),
   ];
 
-  it('catches the vehicle at the same platform but not the one across, though they leave together', () => {
+  const transferOf = (trip: PlannedTrip) => {
+    const row = trip.rows[trip.rows.length - 1];
+    return row.kind === 'ride' ? row.transfer : null;
+  };
+
+  it('is not taken off the transfer time: the vehicle across is caught though the walk there is longer than the time', () => {
     const [trip] = trips(path, [...arriving, ...fromA, ...fromB, ...laterFromA], '15:00', { transferWalks: entur });
-    expect(table(trip)).toEqual(['23 Dolvik', '410 Storavatnet B 0:30']);
-    expect(formatClock(trip.arrival)).toBe('16:01');
+    // Both leave 30 seconds after the 23 is there. The one from A is home first, two minutes' walk away by Entur.
+    expect(table(trip)).toEqual(['23 Dolvik', '400 Storavatnet A 0:30']);
+    expect(transferOf(trip)).toMatchObject({ marginSeconds: 30, status: 'tight', walkSeconds: 120, walkCounted: false });
+    expect(formatClock(trip.arrival)).toBe('16:00');
   });
 
-  it("uses the traveller's own time for the pair of platforms before Entur's", () => {
+  it('is carried on the transfer for showing, and is none at the same platform', () => {
+    const [trip] = trips(path, [...arriving, ...fromB], '15:00', { transferWalks: entur });
+    expect(table(trip)).toEqual(['23 Dolvik', '410 Storavatnet B 0:30']);
+    expect(transferOf(trip)).toMatchObject({ marginSeconds: 30, walkSeconds: 0, walkCounted: false });
+  });
+
+  it('does not make a transfer missed, before departure or on board, however long it is', () => {
+    const long = { transferWalks: [transferWalk(storavatnet, 'B', storavatnet, 'A', 900)] };
+    const calls = [...arriving, ...fromA, ...laterFromA];
+    expect(table(trips(path, calls, '15:00', long)[0])).toEqual(['23 Dolvik', '400 Storavatnet A 0:30']);
+    expect(table(trips(path, calls, '15:00', long, onBoard)[0])).toEqual(['23 Dolvik', '400 Storavatnet A 0:30']);
+    expect(transferOf(trips(path, calls, '15:00', long)[0])).toMatchObject({ arrivalIfMissed: clock(at('16:20')) });
+  });
+
+  it("carries the traveller's own time for the pair of platforms before Entur's", () => {
     const own = { transferWalks: entur, walkOverrides: { [`${quayId(storavatnet, 'B')}>${quayId(storavatnet, 'A')}`]: 20 } };
     const [trip] = trips(path, [...arriving, ...fromA, ...fromB, ...laterFromA], '15:00', own);
-    expect(table(trip)).toEqual(['23 Dolvik', '400 Storavatnet A 0:10']);
+    expect(table(trip)).toEqual(['23 Dolvik', '400 Storavatnet A 0:30']);
+    expect(transferOf(trip)).toMatchObject({ walkSeconds: 20, walkCounted: false });
     expect(formatClock(trip.arrival)).toBe('16:00');
   });
 
   it('leaves the other pairs of platforms alone when one is given its own time', () => {
     const own = { transferWalks: entur, walkOverrides: { [`${quayId(storavatnet, 'B')}>${quayId(storavatnet, 'B')}`]: 45 } };
-    const calls = [...arriving, ...fromA, ...fromB, ...laterFromA];
-    // Staying at B now takes longer than the 30 seconds there are, and crossing to A still takes Entur's two minutes.
-    expect(table(trips(path, calls, '15:00', own, onBoard)[0])).toEqual(['23 Dolvik', '410 Storavatnet B −0:15']);
-    expect(table(trips(path, calls, '15:00', own)[0])).toEqual(['23 Dolvik', '400 Storavatnet A 18:00']);
+    // Staying at B now has the traveller's 45 seconds, and crossing to A still Entur's two minutes. Neither is taken off.
+    const [staying] = trips(path, [...arriving, ...fromB], '15:00', own);
+    expect(table(staying)).toEqual(['23 Dolvik', '410 Storavatnet B 0:30']);
+    expect(transferOf(staying)).toMatchObject({ walkSeconds: 45, walkCounted: false });
+    const [crossing] = trips(path, [...arriving, ...fromA], '15:00', own);
+    expect(table(crossing)).toEqual(['23 Dolvik', '400 Storavatnet A 0:30']);
+    expect(transferOf(crossing)).toMatchObject({ walkSeconds: 120, walkCounted: false });
   });
 
   describe('walkLookup', () => {
@@ -659,8 +694,8 @@ describe('a trip that passes midnight', () => {
   it('counts the transfer time and the travel time across the change of date', () => {
     const [trip] = trips(path, calls, '23:00', { transferWalks: [transferWalk(busstasjonen, undefined, busstasjonen, undefined, 90)] });
 
-    // 23:58:30 to 00:03:00 is 270 seconds, less 90.
-    expect(table(trip)).toEqual(['Gå Jobb → Birkelandsskiftet 600 s', '50E Birkelandsskiftet', '400 Bergen busstasjon 3:00']);
+    // 23:58:30 to 00:03:00 is 270 seconds. The 90 on foot are not taken off.
+    expect(table(trip)).toEqual(['Gå Jobb → Birkelandsskiftet 600 s', '50E Birkelandsskiftet', '400 Bergen busstasjon 4:30']);
     expect(trip.leaveAt).toBe(clock(at('23:10')));
     expect(trip.arrival).toBe(clock(at('00:40:15', NEXT)));
     expect(formatClock(trip.arrival)).toBe('00:40');

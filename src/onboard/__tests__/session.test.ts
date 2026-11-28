@@ -310,9 +310,17 @@ describe('"Er du på {linje} nå?"', () => {
   });
 
   it('is asked about the vehicle the plan first named, when the plan moves to a later one while that can still be caught', () => {
-    // Waiting at Møhlenpris, where the 50E was half a minute later than forecast: 16:02:30 is 48 seconds after the walk.
-    const late = the50E({ left: 2 }).map((call) => (call.stopPlaceId === mohlenpris.id ? { ...call, actualArrival: at('15:59:10'), expectedArrival: at('15:59:10') } : call));
-    const tight = see(waiting, '15:59:40', late);
+    // The 50E is three minutes late to Møhlenpris: there at 16:01:20, 70 seconds before the 16:02:30.
+    const there = (arrived: string) =>
+      the50E({ left: 2 }).map((call) =>
+        call.stopPlaceId === mohlenpris.id ? { ...call, actualArrival: at(arrived), expectedArrival: at(arrived), actualDeparture: at('16:01:45'), expectedDeparture: at('16:01:45') } : call,
+      );
+    const asked = see(onBoard, '16:01:46', there('16:01:20'));
+    const waiting = see(reply(asked.session, asked.question!, true, '16:01:48'), '16:01:50', there('16:01:20'));
+    expect(waiting.plan.activePlan?.cardKey).toBe('journey:a@2026-11-16');
+    // Entur then has it there 22 seconds later: 48 seconds before the 16:02:30. The walk across the road is not taken off.
+    const late = there('16:01:42');
+    const tight = see(waiting.session, '16:01:55', late);
     // With under a minute to spare, the plan is the next bus. The first one is still a card.
     expect(tight.plan.activePlan?.cardKey).toBe('journey:b@2026-11-16');
     expect(tight.plan.trips.map((trip) => trip.cardKey)).toEqual(['journey:b@2026-11-16', 'journey:a@2026-11-16']);

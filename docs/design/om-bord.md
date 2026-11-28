@@ -17,7 +17,12 @@ Den første skissen ble avvist som kaotisk fordi den hadde mange fokuspunkter. R
 - **Ett kort per alternativ.** Alle kortene har samme oppbygning. Det anbefalte står øverst og skiller seg bare ut med en svak bakgrunn.
 - **Ankomsttid** står stort i kortet, i timer og minutter.
 - **Byttene** står i en tabell med tre kolonner: rute, holdeplass og overgangstid. Én rad per bytte.
-- **Overgangstid** er marginen etter gangtid, vist med sekunder (`4:00`). Det er det eneste stedet sekunder vises.
+- **Overgangstid** er hele tiden fra kjøretøyet er fremme til neste går, vist med sekunder (`4:00`). Sekunder vises bare her og på gangtiden under.
+  - **Endret 28. november 2026.** Fram til da var overgangstiden marginen etter gangtid. Brukeren: «problemet med enturs gangtid, er at når jeg har dårlig tid løper jeg og forflytter meg mye raskere enn tiden til entur oppgir, jeg vil ha reisekalkulasjonen ikke skal telle med gange, men at gangtid skal vises i liten skrift på overgangstiden». På Møhlenpris bruker han ca. 40 sekunder når han løper, mot Enturs 152.
+  - **Gangen mellom plattformene på samme holdeplass trekkes ikke fra,** men står i liten skrift under overgangstiden: et ikon av en person som går, og gangtiden som `2:32`. Godkjent samme kveld: «ja, vis det slik, men i stedet for teksten gange, bruk et ikon av en person som går». Gangtiden er brukerens egen der den er lagt inn, ellers Enturs.
+  - **Linjen er dempet,** og gul (som en knapp overgangstid) når gangen er lengre enn overgangstiden. Den vises ikke når gangtiden mangler eller er under et halvt minutt.
+  - **Gange mellom to ulike holdeplasser** er en egen «Gå»-rad og trekkes fortsatt fra overgangstiden på neste rad. Den får ingen liten linje.
+  - Fargegrensene, ettminuttsregelen for planen og grensene for når et kort blir stående, gjelder overgangstiden slik den nå er, uten fratrekk for gange mellom plattformer.
 - **Farge på overgangstiden** erstatter ord som trygg, knapp og tapt: grønn over 3:00, gul fra 0:00 til 3:00, rød med minustegn under 0:00.
 - **Fargeverdier:** i mørk modus `#97c459`, `#ef9f27` og `#f09595` (godkjent som de er). I lys modus `#15803d`, `#a16207` og `#dc2626` med halvfet skrift. De første lyse fargene ble avvist fordi kontrasten var for dårlig.
 - **Plattform** står sammen med holdeplassnavnet der den finnes.

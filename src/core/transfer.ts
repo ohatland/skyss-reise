@@ -29,11 +29,18 @@ export interface TransferTimes {
   arrival: string | Date;
   /** When the next vehicle leaves. */
   departure: string | Date;
-  /** The traveller's own walking time between the two, in seconds. */
+  /**
+   * The walking time to take off, in seconds: that of a walk between two
+   * stops. Zero for a change at one stop, whose walk between platforms is
+   * shown but not counted.
+   */
   walkSeconds: number;
 }
 
-/** Transfer time ("overgangstid"): what is left after walking, in seconds. */
+/**
+ * Transfer time ("overgangstid") in seconds: from the vehicle is there until
+ * the next one leaves, less a walk between two stops.
+ */
 export function transferMarginSeconds({ arrival, departure, walkSeconds }: TransferTimes): number {
   return secondsBetween(arrival, departure) - walkSeconds;
 }

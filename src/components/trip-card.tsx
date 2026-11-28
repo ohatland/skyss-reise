@@ -1,3 +1,4 @@
+import { SymbolView } from 'expo-symbols';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { FontSize, Radius, Spacing } from '@/constants/theme';
@@ -10,6 +11,8 @@ import {
   rowKey,
   LEFT_WORD,
   startsWalking,
+  transferSpoken,
+  transferWalkLine,
   typicalDelayText,
   walkMinutes,
   walkText,
@@ -17,7 +20,7 @@ import {
 import { arrivalLabel, rowsOnBoard } from '@/core/on-board';
 import { formatClock } from '@/core/time';
 import { formatMargin, type MarginStatus } from '@/core/transfer';
-import type { PlannedTrip, RideRow, TripRow } from '@/engine/trips';
+import type { PlannedTrip, RideRow, Transfer, TripRow } from '@/engine/trips';
 import { useTheme } from '@/hooks/use-theme';
 
 type ThemeValues = ReturnType<typeof useTheme>;
@@ -132,18 +135,43 @@ function Row({ row, departureUnder, theme }: { row: TripRow; departureUnder: boo
         {departureUnder && <SmallDeparture row={row} theme={theme} />}
       </View>
       {row.transfer ? (
-        <Text
-          style={[
-            styles.margin,
-            styles.right,
-            styles.numbers,
-            { color: marginColor(row.transfer.status, theme), fontWeight: theme.marginWeight },
-          ]}>
-          {formatMargin(row.transfer.marginSeconds)}
-        </Text>
+        <View style={styles.right}>
+          <Text
+            style={[
+              styles.margin,
+              styles.rightText,
+              styles.numbers,
+              { color: marginColor(row.transfer.status, theme), fontWeight: theme.marginWeight },
+            ]}>
+            {formatMargin(row.transfer.marginSeconds)}
+          </Text>
+          <TransferWalk transfer={row.transfer} theme={theme} />
+        </View>
       ) : (
         <View style={styles.right} />
       )}
+    </View>
+  );
+}
+
+/**
+ * The walk between the platforms, small under the transfer time: a walking
+ * person and the time. It is not taken off the transfer time. Yellow when the
+ * walk is longer than the transfer time, muted otherwise.
+ */
+function TransferWalk({ transfer, theme }: { transfer: Transfer; theme: ThemeValues }) {
+  const walk = transferWalkLine(transfer);
+  if (!walk) return null;
+  const color = walk.longerThanTransfer ? theme.marginTight : theme.textMuted;
+  return (
+    <View style={styles.transferWalk}>
+      <SymbolView
+        name={{ ios: 'figure.walk', android: 'directions_walk', web: 'directions_walk' }}
+        size={12}
+        tintColor={color}
+        fallback={<Text style={[styles.label, { color }]}>gange</Text>}
+      />
+      <Text style={[styles.label, styles.numbers, { color }]}>{walk.time}</Text>
     </View>
   );
 }
@@ -195,7 +223,7 @@ function describe(trip: PlannedTrip): string {
   const rides = trip.rows
     .filter((row): row is RideRow => row.kind === 'ride')
     .map((row) =>
-      row.transfer ? `${row.line} fra ${row.from.name}, overgangstid ${formatMargin(row.transfer.marginSeconds)}` : `${row.line} fra ${row.from.name}`,
+      row.transfer ? `${row.line} fra ${row.from.name}, ${transferSpoken(row.transfer)}` : `${row.line} fra ${row.from.name}`,
     );
   const missed = missedTransferText(trip);
   return [`${start} ${startTime}`, `${end} ${formatClock(trip.arrival)}`, ...rides, ...(missed ? [missed] : [])].join('. ');
@@ -205,7 +233,7 @@ function describe(trip: PlannedTrip): string {
 function describeOnBoard(trip: PlannedTrip): string {
   const rides = rowsOnBoard(trip)
     .filter((row): row is RideRow => row.kind === 'ride')
-    .map((row) => `${row.line} fra ${boardingText(row)}${row.transfer ? `, overgangstid ${formatMargin(row.transfer.marginSeconds)}` : ''}`);
+    .map((row) => `${row.line} fra ${boardingText(row)}${row.transfer ? `, ${transferSpoken(row.transfer)}` : ''}`);
   const missed = missedTransferText(trip);
   return [`${arrivalLabel(trip)} ${formatClock(trip.arrival)}`, ...rides, ...(missed ? [missed] : [])].join('. ');
 }
@@ -239,6 +267,8 @@ const styles = StyleSheet.create({
   route: { width: 36 },
   stop: { flex: 1, minWidth: 0 },
   right: { width: 76, textAlign: 'right' },
+  rightText: { textAlign: 'right' },
+  transferWalk: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', columnGap: 2 },
   margin: { fontSize: FontSize.margin, lineHeight: 20 },
   typical: { marginTop: 6 },
 });

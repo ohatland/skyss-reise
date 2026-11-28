@@ -33,11 +33,22 @@ export interface WalkRow {
 
 /** How a change of vehicle looks with the forecasts as they are. */
 export interface Transfer {
-  /** Transfer time: what is left after walking when the next vehicle leaves. Negative when the forecast says it is missed. */
+  /**
+   * Transfer time: from the vehicle is there until the next one leaves. A walk
+   * between two stops, which has a row of its own, is taken off. A walk between
+   * platforms at one stop is not: the traveller runs when time is short.
+   * Negative when the forecast says it is missed.
+   */
   marginSeconds: number;
   status: MarginStatus;
-  /** The walking time counted on: the traveller's own, otherwise Entur's, otherwise none. */
+  /** The walking time of the change: the traveller's own, otherwise Entur's, otherwise none. */
   walkSeconds: number;
+  /**
+   * Whether the walk is taken off the transfer time. True for a walk between
+   * two stops. False for a walk between platforms at one stop, which is only
+   * shown under the transfer time.
+   */
+  walkCounted: boolean;
   /**
    * When the traveller is there if this departure is missed and the next one
    * that the forecast says is caught is taken instead. Null when there is none.
@@ -233,6 +244,8 @@ interface Stage {
 interface Link {
   marginSeconds: number;
   walkSeconds: number;
+  /** Whether the walk is taken off the transfer time: only a walk between two stops is. */
+  walkCounted: boolean;
   /** The traveller stays on the same vehicle; there is no transfer to make. */
   sameVehicle: boolean;
 }
@@ -333,7 +346,14 @@ interface Solved {
   best: (Best | null)[][];
 }
 
-/** The change from a ride, arriving at the given moment, to ride `j` of the stage. */
+/**
+ * The change from a ride, arriving at the given moment, to ride `j` of the
+ * stage. A walking leg between two stops is part of the trip and is taken off
+ * the transfer time. A change with no walking leg is made at one stop: its
+ * transfer time is the whole time from arrival to departure, and the walk
+ * between the platforms is carried along only to be shown. The traveller
+ * decided so on 28 November 2026, since they run when time is short.
+ */
 function linkTo(stage: Stage, from: Ride, fromArrives: number, j: number, walks: WalkLookup): Link {
   const to = stage.rides[j];
   const sameVehicle =
@@ -341,17 +361,18 @@ function linkTo(stage: Stage, from: Ride, fromArrives: number, j: number, walks:
     from.serviceJourneyId === to.serviceJourneyId &&
     from.date === to.date &&
     stage.departs[j] >= fromArrives;
+  const walkCounted = stage.walksBefore.length > 0;
   const walkSeconds = sameVehicle
     ? 0
-    : stage.walksBefore.length
+    : walkCounted
       ? stage.walkSecondsBefore
       : walks.transfer(from.alighting, to.boarding);
   const marginSeconds = transferMarginSeconds({
     arrival: from.alighting.expected,
     departure: to.boarding.expected,
-    walkSeconds,
+    walkSeconds: walkCounted ? walkSeconds : 0,
   });
-  return { marginSeconds, walkSeconds, sameVehicle };
+  return { marginSeconds, walkSeconds, walkCounted, sameVehicle };
 }
 
 /**
@@ -538,6 +559,7 @@ function tripsOf(
         marginSeconds: change.marginSeconds,
         status: marginStatus(change.marginSeconds),
         walkSeconds: change.walkSeconds,
+        walkCounted: change.walkCounted,
         arrivalIfMissed: arrivalIfMissed(k, chain[k - 1], chain[k]),
       };
       rows.push(rideRow(ride, transfer));
@@ -583,7 +605,8 @@ function tripsOf(
  * the first vehicle and it is offered though it has left.
  *
  * A transfer holds when the next vehicle leaves no earlier than the traveller
- * arrives and has walked. With `missedGraceSeconds`, one missed by no more than
+ * arrives, and has walked where the walk is between two stops. A walk between
+ * platforms at one stop is not counted. With `missedGraceSeconds`, one missed by no more than
  * that is still taken, with a negative transfer time, since it may yet be
  * caught. With `minMarginSeconds`, only transfers with at least that much to
  * spare are taken. Every transfer tells when the traveller arrives if it is missed, by
@@ -623,8 +646,8 @@ function tightestMargin(trip: PlannedTrip): number {
 }
 
 /**
- * True when every transfer of the trip is comfortable: more than three minutes
- * are left after walking, which the screen shows in green. A trip without a
+ * True when every transfer of the trip is comfortable: its transfer time
+ * is more than three minutes, which the screen shows in green. A trip without a
  * transfer has nothing that can fail and counts as comfortable.
  */
 export function isComfortable(trip: PlannedTrip): boolean {
@@ -633,7 +656,7 @@ export function isComfortable(trip: PlannedTrip): boolean {
 
 /**
  * True when every transfer of the trip has the margin a best trip must have:
- * at least a minute left after walking. A trip without a transfer has it.
+ * a transfer time of at least a minute. A trip without a transfer has it.
  */
 export function holdsWithMargin(trip: PlannedTrip): boolean {
   return tightestMargin(trip) >= PLAN_MIN_MARGIN_SECONDS;
