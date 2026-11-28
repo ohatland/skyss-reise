@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 
 import { Colors, FontSize } from '@/constants/theme';
-import { delayStatus, markerText, regionAround } from '@/core/map';
+import { delayBadge, delayStatus, headingOffset, markerText, regionAround } from '@/core/map';
 import type { MarginStatus } from '@/core/transfer';
 import type { StopLocation, VehiclePosition } from '@/entur/vehicles';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -17,8 +17,9 @@ export interface VehicleMapProps {
 }
 
 /**
- * The marker fills are the same in light and dark: strong colours with white
- * text and a white edge, so that a bus stands out from the map whatever is under it.
+ * The marker colours are the same in light and dark, so that a bus stands out
+ * from the map whatever is under it: the line number white on dark with a
+ * white edge, and the delay in a badge of its own in the colour of the delay.
  */
 const FILL: Record<MarginStatus, string> = {
   good: Colors.light.marginGood,
@@ -63,7 +64,7 @@ export function VehicleMap({ vehicles, stops, selectedId, onSelect }: VehicleMap
         return (
           <Marker
             // The text is part of the key, so that the label is drawn again when the delay changes.
-            key={`${vehicle.vehicleId}|${markerText(vehicle.line, vehicle.delaySeconds)}|${selected}`}
+            key={`${vehicle.vehicleId}|${markerText(vehicle.line, vehicle.delaySeconds)}|${Math.round((vehicle.bearing ?? -1) / 15)}|${selected}`}
             coordinate={vehicle}
             anchor={{ x: 0.5, y: 0.5 }}
             tracksViewChanges={false}
@@ -73,9 +74,7 @@ export function VehicleMap({ vehicles, stops, selectedId, onSelect }: VehicleMap
               onSelect(vehicle.vehicleId);
             }}
             accessibilityLabel={`${vehicle.line} mot ${vehicle.destination}`}>
-            <View style={[styles.bus, { backgroundColor: FILL[delayStatus(vehicle.delaySeconds)] }, selected && styles.selected]}>
-              <Text style={styles.busText}>{markerText(vehicle.line, vehicle.delaySeconds)}</Text>
-            </View>
+            <BusMarker vehicle={vehicle} selected={selected} />
           </Marker>
         );
       })}
@@ -83,7 +82,65 @@ export function VehicleMap({ vehicles, stops, selectedId, onSelect }: VehicleMap
   );
 }
 
+/** The marker is drawn in a square with room for the arrow around the line number. */
+const MARKER_SIZE = 64;
+const ARROW_RADIUS = 24;
+
+/**
+ * One bus: its line number in the middle, an arrow on the side it is heading
+ * towards, and the delay as a badge of its own at the top right, so that the
+ * two numbers are not read as one.
+ */
+function BusMarker({ vehicle, selected }: { vehicle: VehiclePosition; selected: boolean }) {
+  const heading = headingOffset(vehicle.bearing, ARROW_RADIUS);
+  const badge = delayBadge(vehicle.delaySeconds);
+  return (
+    <View style={styles.marker}>
+      {heading && (
+        <View
+          style={[
+            styles.arrow,
+            { left: MARKER_SIZE / 2 + heading.x - 7, top: MARKER_SIZE / 2 + heading.y - 7, transform: [{ rotate: `${heading.degrees}deg` }] },
+          ]}
+        />
+      )}
+      <View style={[styles.bus, selected && styles.selected]}>
+        <Text style={styles.busText}>{vehicle.line}</Text>
+      </View>
+      {badge && (
+        <View style={[styles.badge, { backgroundColor: FILL[delayStatus(vehicle.delaySeconds)] }]}>
+          <Text style={styles.badgeText}>{badge}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  marker: { width: MARKER_SIZE, height: MARKER_SIZE, alignItems: 'center', justifyContent: 'center' },
+  // A triangle pointing up, turned to the bearing: dark with the same edge colour as the number.
+  arrow: {
+    position: 'absolute',
+    width: 0,
+    height: 0,
+    borderLeftWidth: 7,
+    borderRightWidth: 7,
+    borderBottomWidth: 14,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderBottomColor: '#1f1f1e',
+  },
+  badge: {
+    position: 'absolute',
+    top: 6,
+    right: 0,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: '#ffffff',
+  },
+  badgeText: { color: '#ffffff', fontSize: FontSize.label, fontWeight: '700', fontVariant: ['tabular-nums'] },
   map: { flex: 1 },
   stop: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#ffffff', borderWidth: 3, borderColor: '#1f1f1e' },
   bus: {
@@ -92,12 +149,13 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 2,
     borderColor: '#ffffff',
+    backgroundColor: '#1f1f1e',
     shadowColor: '#000000',
     shadowOpacity: 0.35,
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },
     elevation: 3,
   },
-  selected: { borderColor: '#1f1f1e', borderWidth: 3 },
+  selected: { borderColor: '#378add', borderWidth: 3 },
   busText: { color: '#ffffff', fontSize: FontSize.body, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });

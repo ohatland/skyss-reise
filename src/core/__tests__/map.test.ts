@@ -1,4 +1,4 @@
-import { DEFAULT_REGION, delayStatus, delayText, markerText, regionAround } from '@/core/map';
+import { DEFAULT_REGION, delayBadge, delayStatus, delayText, headingOffset, markerText, regionAround } from '@/core/map';
 
 describe('delayText', () => {
   it.each([
@@ -17,6 +17,32 @@ describe('markerText', () => {
   it('is the line alone on time, and the line with the minutes when late', () => {
     expect(markerText('410', 18)).toBe('410');
     expect(markerText('50E', 264)).toBe('50E +4');
+  });
+});
+
+describe('delayBadge', () => {
+  it('is the minutes late with a plus, and nothing for a bus on time', () => {
+    expect(delayBadge(264)).toBe('+4');
+    expect(delayBadge(59)).toBeNull();
+    expect(delayBadge(-806)).toBeNull();
+  });
+});
+
+describe('headingOffset', () => {
+  it('puts the arrow on the side the bus is heading towards', () => {
+    expect(headingOffset(0, 24)).toMatchObject({ x: 0, y: -24, degrees: 0 });
+    const east = headingOffset(90, 24)!;
+    expect(east.x).toBeCloseTo(24);
+    expect(east.y).toBeCloseTo(0);
+    const south = headingOffset(540, 24)!;
+    expect(south.y).toBeCloseTo(24);
+    expect(south.degrees).toBe(180);
+    expect(headingOffset(-90, 24)!.x).toBeCloseTo(-24);
+  });
+
+  it('is nothing for a bus that does not tell which way it is heading', () => {
+    expect(headingOffset(null, 24)).toBeNull();
+    expect(headingOffset(Number.NaN, 24)).toBeNull();
   });
 });
 

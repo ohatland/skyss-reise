@@ -11,9 +11,26 @@ export function delayText(delaySeconds: number): string {
   return `+${Math.round(delaySeconds / 60)} min`;
 }
 
-/** What goes on the marker: "50E" on time, "50E +4" when late. */
+/** What goes on the marker: "50E" on time, "50E +4" when late. Also tells when the marker must be drawn again. */
 export function markerText(line: string, delaySeconds: number): string {
   return delaySeconds < ON_TIME_SECONDS ? line : `${line} +${Math.round(delaySeconds / 60)}`;
+}
+
+/** The delay as its own small badge beside the line number: "+4", or null for a bus on time, which has none. */
+export function delayBadge(delaySeconds: number): string | null {
+  return delaySeconds < ON_TIME_SECONDS ? null : `+${Math.round(delaySeconds / 60)}`;
+}
+
+/**
+ * Where the arrow that shows which way a bus is heading sits around its
+ * marker: so far from the middle, to the right and down, for a compass
+ * bearing in degrees (0 north, 90 east). Null when the bus does not tell.
+ */
+export function headingOffset(bearing: number | null, radius: number): { x: number; y: number; degrees: number } | null {
+  if (bearing === null || !Number.isFinite(bearing)) return null;
+  const degrees = ((bearing % 360) + 360) % 360;
+  const radians = (degrees * Math.PI) / 180;
+  return { x: Math.sin(radians) * radius, y: -Math.cos(radians) * radius, degrees };
 }
 
 /** The colour of a delay, by the names the transfer times use: on time, late, and five minutes or more. */

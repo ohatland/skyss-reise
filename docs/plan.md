@@ -396,6 +396,17 @@ Kjente mangler i forhåndsvisningen: plattform og Enturs gangtid ved bytte vises
 
 Ikke gjort: hastighet på telefonen (måles når brukeren åpner forhåndsvisningen), om bord på nettet (fase 4), og å la forsiden bruke søket.
 
+### Ønsket 28. november 2026: bare den nye motoren, og reise fra A til B
+
+Brukerens ord: «jeg vil også planlege en reise fra a til b, en "on off" reise, deaktivere dagens motor, og kun bruke den nye motoren vår for å kalkulere reiser».
+
+Forslag til rekkefølge, ikke godkjent:
+
+1. **Om bord på nettet** (fase 4 over). Må komme først: et trykk på et kort fra søket starter i dag om bord på de lagrede alternativene, som ikke kjenner bussene søket finner.
+2. **Forsiden, velgeren og kartet over på nettet.** Forhåndsvisningen blir forsiden. Det som mangler der i dag, må med: busser som nettopp har passert, «Rekker du den ikke», regelen om at kort ikke forsvinner og kommer tilbake, og merket. Kartet kan ikke vise alle 94 linjene i nettet og må få et utvalg, for eksempel linjene i kortene som vises.
+3. **Reise fra A til B.** En skjerm der brukeren velger to holdeplasser eller adresser. Nettet bygges for det paret (`buildNetwork` tar allerede to vilkårlige steder; ca. seks sekunder) og søkes i som ellers.
+4. **Rydde bort dagens motor:** kartleggingen, alternativskjermene, «Bygg selv», de lagrede alternativene og motoren i `src/engine`.
+
 ### Åpne spørsmål til brukeren
 
 - Skal appen vise hvor du bør gå av som en del av kortet, eller først når du nærmer deg?
