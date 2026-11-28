@@ -90,6 +90,12 @@ export default function AlternativesScreen() {
             style={[styles.button, { borderColor: theme.border }]}>
             <Text style={[styles.body, { color: theme.text }]}>Bygg selv</Text>
           </Pressable>
+          <Pressable
+            onPress={() => router.push('/rutenett')}
+            accessibilityRole="button"
+            style={[styles.button, { borderColor: theme.border }]}>
+            <Text style={[styles.body, { color: theme.text }]}>Rutenett</Text>
+          </Pressable>
         </View>
       </ScrollView>
     </SafeAreaView>

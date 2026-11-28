@@ -1,0 +1,152 @@
+import { setLogSinks } from '@/logging/logger';
+import { accessOf, areaAround, buildNetwork, withRunTimes } from '@/network/build';
+import { toLineNetwork, toPassings, toSampleJourneys } from '@/network/entur';
+import { walkSeconds, metresBetween } from '@/network/geometry';
+import type { NetworkStop } from '@/network/types';
+
+beforeEach(() => setLogSinks([]));
+
+const place = (id: string, latitude: number, longitude = 5.2) => ({ stopPlace: { id, latitude, longitude } });
+
+describe('toLineNetwork', () => {
+  it('lists the variants with their stop places in order, and where the stop places are', () => {
+    const found = toLineNetwork({
+      lines: [
+        {
+          id: 'SKY:Line:410',
+          publicCode: '410',
+          transportMode: 'bus',
+          journeyPatterns: [
+            // Two platforms of one stop place in a row are one stop. One without a place on the map is left out.
+            { id: 'p1', quays: [place('a', 60.4), place('a', 60.4), { stopPlace: { id: 'x', latitude: null, longitude: null } }, place('b', 60.3), null] },
+            { id: 'p2', quays: [place('a', 60.4)] },
+          ],
+        },
+        { id: 'SKY:Line:none', publicCode: null, transportMode: 'bus', journeyPatterns: [{ id: 'p3', quays: [place('a', 60.4), place('b', 60.3)] }] },
+        null,
+      ],
+    });
+    expect(found.patterns).toEqual([{ id: 'p1', line: '410', lineId: 'SKY:Line:410', mode: 'bus', stops: ['a', 'b'] }]);
+    expect(found.points.get('b')).toEqual({ latitude: 60.3, longitude: 5.2 });
+  });
+});
+
+describe('toSampleJourneys', () => {
+  it('takes the journey in the middle of the day for each variant that runs', () => {
+    const samples = toSampleJourneys({
+      lines: [
+        {
+          journeyPatterns: [
+            { id: 'p1', serviceJourneysForDate: [{ id: 'early' }, { id: 'midday' }, { id: 'late' }] },
+            { id: 'p2', serviceJourneysForDate: [] },
+            { id: 'p3', serviceJourneysForDate: null },
+          ],
+        },
+      ],
+    });
+    expect([...samples]).toEqual([['p1', 'midday']]);
+  });
+});
+
+describe('toPassings', () => {
+  it('counts the seconds from midnight of the service date, past midnight too', () => {
+    expect(
+      toPassings([
+        { quay: { stopPlace: { id: 'a' } }, arrival: { time: '23:58:00', dayOffset: 0 }, departure: { time: '23:59:30', dayOffset: 0 } },
+        { quay: { stopPlace: { id: 'b' } }, arrival: { time: '00:10:00', dayOffset: 1 }, departure: null },
+        { quay: null, arrival: { time: '00:20:00', dayOffset: 1 }, departure: null },
+      ]),
+    ).toEqual([
+      { stop: 'a', arrive: 86280, depart: 86370 },
+      { stop: 'b', arrive: 87000, depart: 87000 },
+    ]);
+  });
+});
+
+describe('withRunTimes', () => {
+  const pattern = { id: 'p', line: '410', lineId: 'SKY:Line:410', mode: 'bus', stops: ['a', 'b', 'c'] };
+
+  it('counts from when the vehicle leaves the first stop, and merges platforms of one stop place', () => {
+    const found = withRunTimes(
+      pattern,
+      [
+        { stop: 'a', arrive: 100, depart: 160 },
+        { stop: 'b', arrive: 400, depart: 400 },
+        { stop: 'b', arrive: 430, depart: 460 },
+        { stop: 'unknown', arrive: 500, depart: 500 },
+        { stop: 'c', arrive: 760, depart: 760 },
+      ],
+      new Set(['a', 'b', 'c']),
+    );
+    expect(found).toMatchObject({ stops: ['a', 'b', 'c'], arrive: [-60, 240, 600], depart: [0, 300, 600] });
+  });
+
+  it('is nothing with fewer than two known stops', () => {
+    expect(withRunTimes(pattern, [{ stop: 'a', arrive: 0, depart: 0 }], new Set(['a']))).toBeNull();
+  });
+});
+
+describe('accessOf', () => {
+  const stops: NetworkStop[] = [
+    { id: 'near', name: 'Near', latitude: 60.284, longitude: 5.2424 },
+    { id: 'far', name: 'Far', latitude: 60.4, longitude: 5.2 },
+  ];
+
+  it('is the stop itself for a place that is a stop', () => {
+    expect(accessOf({ id: 'home', name: 'Hjem', stopPlaceId: 'far' }, stops, 2000)).toEqual({ far: 0 });
+  });
+
+  it('is every stop within walking distance of an address, with the walk', () => {
+    const work = { id: 'work', name: 'Jobb', coordinates: { latitude: 60.283, longitude: 5.2424 } };
+    expect(accessOf(work, stops, 2000)).toEqual({ near: walkSeconds(metresBetween(work.coordinates, stops[0])) });
+  });
+});
+
+describe('areaAround', () => {
+  it('holds the points with a margin', () => {
+    const area = areaAround([{ latitude: 60.42, longitude: 5.2 }, { latitude: 60.28, longitude: 5.24 }]);
+    expect(area.south).toBeCloseTo(60.22);
+    expect(area.north).toBeCloseTo(60.48);
+    expect(area.west).toBeCloseTo(4.99);
+    expect(area.east).toBeCloseTo(5.45);
+  });
+});
+
+describe('buildNetwork', () => {
+  it('builds the network from what Entur answers, and keeps the lines that lead between home and work', async () => {
+    const asked: string[] = [];
+    const answers: Record<string, unknown> = {
+      NetworkLines: {
+        lines: [
+          { id: 'L1', publicCode: '410', transportMode: 'bus', journeyPatterns: [{ id: 'p1', quays: [place('home', 60.42), place('mid', 60.35), place('work', 60.283, 5.2424)] }] },
+          { id: 'L2', publicCode: '9', transportMode: 'bus', journeyPatterns: [{ id: 'p2', quays: [place('mid', 60.35), place('away', 60.47)] }] },
+        ],
+      },
+      NetworkJourneys: { lines: [{ journeyPatterns: [{ id: 'p1', serviceJourneysForDate: [{ id: 'j1' }] }, { id: 'p2', serviceJourneysForDate: [{ id: 'j2' }] }] }] },
+      NetworkPassings: {
+        j0: { passingTimes: [['home', '07:00:00'], ['mid', '07:10:00'], ['work', '07:30:00']].map(([id, time]) => ({ quay: { stopPlace: { id } }, arrival: { time, dayOffset: 0 }, departure: { time, dayOffset: 0 } })) },
+        j1: { passingTimes: [['mid', '08:00:00'], ['away', '08:20:00']].map(([id, time]) => ({ quay: { stopPlace: { id } }, arrival: { time, dayOffset: 0 }, departure: { time, dayOffset: 0 } })) },
+      },
+      StopLocations: { stopPlaces: [{ id: 'home', name: 'Hjemme', latitude: 60.42, longitude: 5.2 }, { id: 'mid', name: 'Midt', latitude: 60.35, longitude: 5.2 }, { id: 'work', name: 'Jobben', latitude: 60.283, longitude: 5.2424 }] },
+    };
+    const fetchImpl = (async (_url: string, init: { body: string }) => {
+      const operation = /query (\w+)/.exec(JSON.parse(init.body).query)![1];
+      asked.push(operation);
+      return { ok: true, status: 200, json: async () => ({ data: answers[operation] }) };
+    }) as unknown as typeof fetch;
+
+    const network = await buildNetwork({
+      entur: { fetchImpl },
+      now: new Date('2026-11-28T12:00:00+01:00'),
+      places: { home: { id: 'home', name: 'Hjem', stopPlaceId: 'home' }, work: { id: 'work', name: 'Jobb', coordinates: { latitude: 60.283, longitude: 5.2424 } } },
+    });
+
+    expect(asked).toEqual(['NetworkLines', 'NetworkJourneys', 'NetworkPassings', 'StopLocations']);
+    expect(network.date).toBe('2026-11-30');
+    expect(network.lines).toEqual(['410']);
+    expect(network.patterns.map((pattern) => pattern.id)).toEqual(['p1']);
+    expect(network.stops.map((stop) => stop.name)).toEqual(['Hjemme', 'Midt', 'Jobben']);
+    // Thirty minutes on the 410, which stops at the door. No line leads back, so there is no way from work.
+    expect(network.fastestSeconds).toEqual({ toWork: 1800, fromWork: null });
+  });
+});

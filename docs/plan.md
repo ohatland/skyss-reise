@@ -336,10 +336,26 @@ Med fire kjøretøy og 2,0 × er det 86 ulike linjer; med 2,25 × er det 93 linj
 - Rutetidene for et helt døgn for de 93 linjene: 6335 avganger og 156 000 passeringer. Enturs svar er 24,8 MB og tok 10,5 sekunder å hente fra utviklingsmaskinen. Pakket sammen til det appen trenger, er det 2,9 MB (0,7 MB komprimert).
 - Ett søk etter tidligste ankomst fra Krokåsskiftet til jobben, i JavaScript på utviklingsmaskinen: 0,4 millisekunder. Å lese inn dataene tok 10 ms og å bygge søkestrukturen 45 ms. Telefonen er tregere, men det er god margin; dagens motor bruker 300–500 ms per oppdatering på telefonen.
 - Søket fant reisene brukeren kjenner, og noen han ikke har lagret: 06:00 gir 410, 23E, 50E, 57 med ankomst 07:02; 07:30 gir 410 til Møhlenpris, 50E, 57 med ankomst 08:52; 06:30 gir en rekke via 460E, 600 og 53.
-- Det tunge er nedlastingen, ikke søket. 25 MB i døgnet over mobilnett er mye. Den bør hentes på trådløst nett, sjeldnere enn daglig der ruten ikke er endret, eller i mindre biter. Ikke avgjort.
+- Enturs svar er stort utpakket (25 MB), se rettelsen under for hva som går over nettet.
+- **Rettet samme kveld: nedlastingen er ikke 25 MB.** Det var størrelsen utpakket. Entur komprimerer svaret, og over nettet går det 1,0 MB for et døgn (24 forespørsler, 6,3 sekunder). En slankere spørring, som henter holdeplassene én gang per variant og bare avgangstiden per holdeplass, går på 0,4 MB over nettet (6,6 MB utpakket, 12 forespørsler, 4,8 sekunder). Det er lite nok til å hentes daglig over mobilnett. Ikke sjekket: at telefonen faktisk ber om komprimert svar (det er vanlig oppførsel), og hvor lang tid utpakkingen av 6,6 MB tar der.
 - Søket i målingen bruker bare rutetider. Sanntid, regelen om ett minutt på hvert bytte og kort per neste buss er ikke med.
 
 **Forslag til avgrensning, ikke godkjent:** alle linjer som inngår i en rekke med høyst fire kjøretøy og høyst 2,25 × raskeste kjøretid (93 linjer). Da er alt brukeren har reist med, og det han har lagret.
+
+### Fase 2: status 28. november 2026
+
+Bygget, på grenen `fase-2-rutenett`: runde 1 i appen.
+
+- `src/network/build.ts`: `buildNetwork()` henter alle variantene av Skyss- og Vy-linjene med holdeplassene deres (ca. 350 kB over nettet, 9 MB utpakket), kjøretidene for én avgang per variant i området, og velger linjene som fører fram.
+- `src/network/delimit.ts`: avgrensningen. Den lister ikke rekkene. For hvert antall kjøretøy regner den ut hvor tidlig hver holdeplass kan nås og hvor mye som gjenstår derfra, og en linje er med når det å gå på og av den et sted passer mellom de to innenfor grensen.
+- Grensene er de foreslåtte (`DEFAULT_LIMITS`): høyst fire kjøretøy, 2,25 × raskeste, bytte til fots inntil 300 m, ett minutt per bytte, holdeplasser innen 2 km fra adressen.
+- Nettet lagres (`src/storage/network.ts`) og vises på skjermen «Rutenett», som åpnes fra alternativskjermen. Ingenting bruker nettet til kortene ennå.
+
+Kjørt mot Entur fra utviklingsmaskinen: 94 linjer, 510 varianter, 1770 holdeplasser, 0,62 MB lagret, 6,3 sekunder. Raskest til jobb uten venting 41 minutter, fra jobb 34. Det er de samme 93 linjene som utforskingen fant for veien til jobb, pluss linje 459 for veien hjem.
+
+Underveis: Enturs søk etter holdeplasser i et område mangler omtrent hundre av holdeplassene linjene faktisk stopper på rundt Bergen. Med det søket ble nettet 69 linjer. Posisjonene hentes derfor sammen med linjene.
+
+Ikke gjort: traseene i terrenget (`pointsOnLink`), tog er hentet men ikke sett på, gangtid fra døren hjemme, og bygging på telefonen er ikke prøvd. Enturs egne gangtider er ikke brukt; gange er regnet fra luftlinje.
 
 ### Åpne spørsmål til brukeren
 
