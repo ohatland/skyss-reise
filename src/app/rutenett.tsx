@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -126,6 +127,11 @@ export default function NetworkScreen() {
           Henter omtrent en halv megabyte fra Entur og tar noen sekunder.
         </Text>
 
+        {network && (
+          <Pressable onPress={() => router.push('/neste-buss')} accessibilityRole="button" style={[styles.button, { borderColor: theme.border }]}>
+            <Text style={[styles.body, { color: theme.text }]}>Forhåndsvis ny forside</Text>
+          </Pressable>
+        )}
         {network && (
           <Pressable
             onPress={compare}

@@ -286,7 +286,7 @@ Brukerens ord: «vi kan prøve å ta kartleggingen i to runder, den første rund
 - Brukerens lagrede linjevalg og egne gangtider trenger ikke å overleve overgangen (28. november 2026: «mine linjevalg og gangtider trenger ikke å overleve»).
 - **Runde 1 avgrenser nettet, og runde 2 søker i avgangene i nettet** i stedet for å liste linjerekker. Brukeren ble spurt «Skal runde 1 avgrense nettet, og runde 2 søke i avgangene i stedet for å liste rekker?» og svarte: «Ja, søk i nettet» (28. november 2026), etter funnene i fase 1 under.
 - **Gangtid mellom plattformer på samme holdeplass regnes ikke.** Brukeren 28. november 2026: «gangtid mellom plattformer er svært liten, det trenger vi ikke ta hensyn til». Nettet holder seg derfor til holdeplasser, og et bytte på samme holdeplass koster bare minstetiden for et bytte.
-- **Gange ved bytte regnes ikke inn i reisen, men vises.** Brukeren 28. november 2026, etter sammenligningen i fase 3: «problemet med enturs gangtid, er at når jeg har dårlig tid løper jeg og forflytter meg mye raskere enn tiden til entur oppgir, jeg vil ha reisekalkulasjonen ikke skal telle med gange, men at gangtid skal vises i liten skrift på overgangstiden». På Møhlenpris bruker han ca. 40 sekunder når han løper, mot Enturs 152. Overgangstiden er dermed hele tiden fra bussen er fremme til neste går, og gangtiden står ved siden av som opplysning. Visningen ble godkjent samme kveld: gangtiden står i liten skrift under overgangstiden, med et ikon av en person som går i stedet for ordet («ja, vis det slik, men i stedet for teksten gange, bruk et ikon av en person som går»), og blir gul når den er lengre enn overgangstiden. Gange mellom to ulike holdeplasser regnes fortsatt inn. Søket i nettet regner allerede slik. Dagens motor trekker fortsatt gangen fra; å endre den berører 72 tester og er ikke gjort.
+- **Gange ved bytte regnes ikke inn i reisen, men vises.** Brukeren 28. november 2026, etter sammenligningen i fase 3: «problemet med enturs gangtid, er at når jeg har dårlig tid løper jeg og forflytter meg mye raskere enn tiden til entur oppgir, jeg vil ha reisekalkulasjonen ikke skal telle med gange, men at gangtid skal vises i liten skrift på overgangstiden». På Møhlenpris bruker han ca. 40 sekunder når han løper, mot Enturs 152. Overgangstiden er dermed hele tiden fra bussen er fremme til neste går, og gangtiden står ved siden av som opplysning. Visningen ble godkjent samme kveld: gangtiden står i liten skrift under overgangstiden, med et ikon av en person som går i stedet for ordet («ja, vis det slik, men i stedet for teksten gange, bruk et ikon av en person som går»), og blir gul når den er lengre enn overgangstiden. Da byttes ikonet også til en person som løper (brukeren senere samme kveld: «og når jeg må løpe, vis et ikon av en person som løper i stedet for en som går»). Gange mellom to ulike holdeplasser regnes fortsatt inn. Søket i nettet regner allerede slik. Dagens motor trekker fortsatt gangen fra; å endre den berører 72 tester og er ikke gjort.
 - **Et kort er neste buss brukeren skal ta,** med den beste veien videre under. Brukeren ble spurt «Skal et kort være «neste buss du skal ta», med det beste videre under?» og svarte: «Ja, neste buss» (28. november 2026). De fem 23E-kortene fra 27. november blir da ett kort: 23E 07:33 fra Frieda Fasmer.
 
 ### Forslag til faser
@@ -385,7 +385,16 @@ Nettet er aldri senere fremme, og tidligere i seks av fjorten tilfeller. Det gir
 
 Første kjøring målte dagens motor på alle kort, også dem med bytter under ett minutt. Da så nettet dårligere ut i fire tilfeller; det var kort brukeren neppe ville rukket.
 
-Ikke gjort: sanntid i søket, forsinkede busser, kortene på forsiden, og hastighet på telefonen (søket kjøres én gang per buss som kan tas, opptil noen hundre ganger for veien hjem).
+**Lagt til samme kveld, på grenen `fase-3-sanntid`:**
+
+- Sanntid i søket (`src/network/realtime.ts`, `src/network/plan.ts`): `planInNetwork` søker først på rutetidene, henter så Enturs prognose for bussene i kortene som vises, og søker på nytt, to ganger. En forsinket buss flytter dermed kortene, og en innstilt buss faller ut. En buss som ikke er i noe vist kort, står på rutetiden.
+- Kortene fra søket gjøres om til appens egne kort (`src/network/cards.ts`), så de tegnes likt uansett motor.
+- Skjermen «Ny forside, forhåndsvisning» (`src/app/neste-buss.tsx`), åpnet fra Rutenett-skjermen: ett kort per buss brukeren kan gå på den neste timen. Et trykk gjør ingenting ennå. Nederst står tiden søket, sanntiden og rutetidene tok, og det samme logges som `network_planned`.
+- Sett i nettleseren lørdag kveld, fra jobb: 2 kort og 17 bak «Vis flere»; søk 64 ms, sanntid 88 ms for 5 busser, rutetider 2 sekunder første gang (3964 avganger en lørdag).
+
+Kjente mangler i forhåndsvisningen: plattform og Enturs gangtid ved bytte vises ikke, siden nettet ikke har dem. En gange mellom to holdeplasser med samme navn står som «fra Bergen busstasjon til Bergen busstasjon». Rutetidene hentes for dagens dato, så en tur som startet før midnatt, er ikke med etter midnatt. «Rekker du den ikke», busser som nettopp har gått, og regelen om at kort blir stående, er ikke med.
+
+Ikke gjort: hastighet på telefonen (måles når brukeren åpner forhåndsvisningen), om bord på nettet (fase 4), og å la forsiden bruke søket.
 
 ### Åpne spørsmål til brukeren
 

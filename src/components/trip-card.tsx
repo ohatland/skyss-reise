@@ -166,10 +166,15 @@ function TransferWalk({ transfer, theme }: { transfer: Transfer; theme: ThemeVal
   return (
     <View style={styles.transferWalk}>
       <SymbolView
-        name={{ ios: 'figure.walk', android: 'directions_walk', web: 'directions_walk' }}
+        // A running person when the walk is longer than the time there is: the traveller has to run.
+        name={
+          walk.longerThanTransfer
+            ? { ios: 'figure.run', android: 'directions_run', web: 'directions_run' }
+            : { ios: 'figure.walk', android: 'directions_walk', web: 'directions_walk' }
+        }
         size={12}
         tintColor={color}
-        fallback={<Text style={[styles.label, { color }]}>gange</Text>}
+        fallback={<Text style={[styles.label, { color }]}>{walk.longerThanTransfer ? 'løp' : 'gange'}</Text>}
       />
       <Text style={[styles.label, styles.numbers, { color }]}>{walk.time}</Text>
     </View>

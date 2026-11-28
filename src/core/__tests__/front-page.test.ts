@@ -203,7 +203,9 @@ describe('the walk under a transfer time', () => {
   });
 
   it('is told to the screen reader after the transfer time, where it is shown', () => {
-    expect(transferSpoken(transfer(108, 152))).toBe('overgangstid 1:48, gange 2:32');
+    // The walk is longer than the time there is: it has to be run.
+    expect(transferSpoken(transfer(108, 152))).toBe('overgangstid 1:48, gange, må løpes 2:32');
+    expect(transferSpoken(transfer(200, 152))).toBe('overgangstid 3:20, gange 2:32');
     expect(transferSpoken(transfer(260, 0))).toBe('overgangstid 4:20');
     expect(transferSpoken(transfer(93, 536, true))).toBe('overgangstid 1:33');
     expect(transferSpoken(transfer(-10, 20))).toBe('overgangstid −0:10');

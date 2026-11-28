@@ -9,6 +9,10 @@ export interface TimetableTrip {
   stops: number[];
   /** Seconds from midnight of the service date. Past 86400 for a call after midnight. */
   times: number[];
+  /** The timetable's own times, where `times` are Entur's forecast for a vehicle looked up. Absent otherwise. */
+  aimed?: number[];
+  /** True once Entur has recorded that the vehicle left a stop: its forecast is then measured. */
+  started?: boolean;
 }
 
 /** Every run of the network's lines on one date, by the timetable. No real time. */

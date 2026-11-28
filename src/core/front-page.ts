@@ -98,7 +98,8 @@ export function transferWalkLine(transfer: Transfer): TransferWalkLine | null {
 /** A transfer for the screen reader: "overgangstid 1:48, gange 2:32", the walk where it is shown. */
 export function transferSpoken(transfer: Transfer): string {
   const walk = transferWalkLine(transfer);
-  return `overgangstid ${formatMargin(transfer.marginSeconds)}${walk ? `, gange ${walk.time}` : ''}`;
+  const how = walk?.longerThanTransfer ? 'gange, må løpes' : 'gange';
+  return `overgangstid ${formatMargin(transfer.marginSeconds)}${walk ? `, ${how} ${walk.time}` : ''}`;
 }
 
 /** "Typisk fremme 6 min senere", or null when there is nothing to tell. */

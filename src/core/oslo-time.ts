@@ -33,6 +33,12 @@ function osloFields(instant: Date): OsloFields {
   };
 }
 
+/** The date in Norway at the given instant, as YYYY-MM-DD. */
+export function osloDate(instant: Date): string {
+  const f = osloFields(instant);
+  return `${f.year}-${String(f.month).padStart(2, '0')}-${String(f.day).padStart(2, '0')}`;
+}
+
 /** Minutes Norwegian time is ahead of UTC at the given instant: 60 in winter, 120 in summer. */
 export function osloOffsetMinutes(instant: Date): number {
   const f = osloFields(instant);

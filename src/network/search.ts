@@ -65,6 +65,13 @@ export interface FoundRide {
   to: NetworkStop;
   departs: number;
   arrives: number;
+  /** The same by the timetable, where Entur's forecast is known and differs. Otherwise equal to the two above. */
+  aimedDeparts: number;
+  aimedArrives: number;
+  /** Where the vehicle is headed: its last stop. */
+  destination: string;
+  /** True when the times are Entur's forecast for a vehicle that is under way. */
+  live: boolean;
   /** The walk to this vehicle from where the last one was left, in seconds. None for the first, and on the same stop. */
   walkSecondsBefore: number;
   /** What is left after that walk before this vehicle leaves. Null for the first vehicle. */
@@ -180,6 +187,10 @@ export function earliestWith(
       to: index.stops[trip.stops[leg.off]],
       departs: trip.times[on],
       arrives: trip.times[leg.off],
+      aimedDeparts: (trip.aimed ?? trip.times)[on],
+      aimedArrives: (trip.aimed ?? trip.times)[leg.off],
+      destination: index.stops[trip.stops[trip.stops.length - 1]].name,
+      live: trip.started === true,
       walkSecondsBefore: walkBefore,
       marginSeconds: arrivedBefore === null ? null : trip.times[on] - arrivedBefore - walkBefore,
     };
