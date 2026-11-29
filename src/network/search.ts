@@ -73,7 +73,7 @@ export interface FoundRide {
   /** The same by the timetable, where Entur's forecast is known and differs. Otherwise equal to the two above. */
   aimedDeparts: number;
   aimedArrives: number;
-  /** Where the vehicle is headed: its last stop. */
+  /** Where the vehicle is headed: what its sign says where it is boarded, once Entur's forecast for it is looked up, and until then its last stop. */
   destination: string;
   /** The platforms it is boarded at and left at, where Entur's forecast for the vehicle has been looked up. */
   fromPlatform: string | null;
@@ -118,13 +118,18 @@ export function rideOf(index: SearchIndex, t: number, on: number, off: number, b
     arrives: trip.times[off],
     aimedDeparts: (trip.aimed ?? trip.times)[on],
     aimedArrives: (trip.aimed ?? trip.times)[off],
-    destination: index.stops[trip.stops[trip.stops.length - 1]].name,
+    destination: headingOf(index, trip, on),
     fromPlatform: trip.platforms?.[on] ?? null,
     toPlatform: trip.platforms?.[off] ?? null,
     live: trip.started === true,
     walkSecondsBefore: before?.walkSeconds ?? 0,
     marginSeconds: before ? trip.times[on] - before.arrives - before.walkSeconds : null,
   };
+}
+
+/** Where a vehicle is headed as the traveller reads it at a stop of its run: the sign, where it is known, otherwise the last stop. */
+export function headingOf(index: SearchIndex, trip: TimetableTrip, position: number): string {
+  return trip.signs?.[position] ?? index.stops[trip.stops[trip.stops.length - 1]].name;
 }
 
 interface Via {
@@ -228,19 +233,21 @@ export interface BoardingPoint {
   position: number;
   leaveAt: number;
   walk: number;
-  /** The vehicle has left the last stop it could be boarded at, by this many seconds. Zero for one still to come. */
+  /** The vehicle has left the stop where it is boarded, by this many seconds. Zero for one still to come. */
   leftSecondsAgo: number;
 }
 
 /**
  * Every vehicle that leaves a stop within reach of the start, and where it is
- * boarded: the stop that lets the traveller leave the address latest, among
- * those it has not left. A vehicle is offered until it has left, also after
- * the traveller should have set out for it: they may be on their way, and
- * need to see how long there is.
+ * boarded: the stop that lets the traveller leave the address latest, of all
+ * the stops within reach it calls at. A vehicle is offered until it has left
+ * that stop, also after the traveller should have set out for it: they may be
+ * on their way, and need to see how long there is.
  *
- * With `passedSeconds`, a vehicle that has left every such stop within that
- * time is given too, at the last of them: the traveller may be on it.
+ * Once it has left that stop it has passed, though it may call at other stops
+ * within reach after it: for each of those the traveller would have had to
+ * set out sooner still. With `passedSeconds`, a vehicle that left the stop
+ * within that time is given too: the traveller may be on it.
  */
 export function boardingPoints(index: SearchIndex, origin: Access, nowSeconds: number, aheadSeconds: number, passedSeconds = 0): BoardingPoint[] {
   const indexOf = new Map(index.timetable.stops.map((id, i) => [id, i]));
@@ -251,24 +258,19 @@ export function boardingPoints(index: SearchIndex, origin: Access, nowSeconds: n
   }
   const points: BoardingPoint[] = [];
   index.timetable.trips.forEach((trip, t) => {
-    let board: BoardingPoint | null = null;
-    let passed: BoardingPoint | null = null;
+    let best: { position: number; leaveAt: number; walk: number; leaves: number } | null = null;
     for (let position = 0; position < trip.stops.length - 1; position++) {
       const walk = starts.get(trip.stops[position]);
       if (walk === undefined) continue;
       const leaves = trip.times[position];
-      const leaveAt = leaves - walk;
-      if (leaves < nowSeconds) {
-        if (nowSeconds - leaves <= passedSeconds && (!passed || nowSeconds - leaves < passed.leftSecondsAgo)) {
-          passed = { trip: t, position, leaveAt, walk, leftSecondsAgo: nowSeconds - leaves };
-        }
-        continue;
-      }
-      if (leaveAt > nowSeconds + aheadSeconds) continue;
-      if (!board || leaveAt > board.leaveAt) board = { trip: t, position, leaveAt, walk, leftSecondsAgo: 0 };
+      if (!best || leaves - walk > best.leaveAt) best = { position, leaveAt: leaves - walk, walk, leaves };
     }
-    const point = board ?? passed;
-    if (point) points.push(point);
+    if (!best) return;
+    const { position, leaveAt, walk } = best;
+    const leftSecondsAgo = nowSeconds - best.leaves;
+    if (leftSecondsAgo > 0) {
+      if (leftSecondsAgo <= passedSeconds) points.push({ trip: t, position, leaveAt, walk, leftSecondsAgo });
+    } else if (leaveAt <= nowSeconds + aheadSeconds) points.push({ trip: t, position, leaveAt, walk, leftSecondsAgo: 0 });
   });
   return points;
 }

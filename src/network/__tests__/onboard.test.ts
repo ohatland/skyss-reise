@@ -278,6 +278,22 @@ describe('from work, changing at Møhlenpris or at the bus station', () => {
     expect(cards(plan)).toEqual([['Fremme 16:50', '400 Bergen busstasjon 5:00']]);
   });
 
+  it('has one card for a departure to change to that Entur lists twice, and asks about both journeys', () => {
+    const calls: [string, string][] = [['Bergen busstasjon', '16:10'], ['Krokåsskiftet', '16:50']];
+    const twice = look({ trips: [run('c', '400', calls), run('c-twin', '400', calls)], journey: the50E(), following: on50E });
+    expect(cards(twice.plan)).toEqual([['Fremme 16:50', '400 Bergen busstasjon 5:00']]);
+    expect(twice.plan.hidden).toEqual([]);
+    expect(twice.lookUp).toEqual(['journey:c', 'journey:c-twin']);
+
+    // Looked up, the one that reports is the card, with its forecast.
+    const reports = run('c-twin', '400', [['Bergen busstasjon', '16:12'], ['Krokåsskiftet', '16:52']], { aimed: [sec('16:10'), sec('16:50')], started: true });
+    const silent = run('c', '400', calls, { aimed: [sec('16:10'), sec('16:50')] });
+    const known = look({ trips: [silent, reports], journey: the50E(), following: on50E, memory: twice.plan.memory });
+    expect(cards(known.plan)).toEqual([['Fremme 16:52', '400 Bergen busstasjon 7:00']]);
+    expect(known.plan.activePlan?.id).toContain('journey:c-twin');
+    expect(known.plan.hidden).toEqual([]);
+  });
+
   describe('a vehicle that can be boarded at several stops ahead', () => {
     // A 3 that calls at Møhlenpris and at the bus station, and goes on home.
     const the3 = (atMohlenpris: string, atStation: string) =>
@@ -758,10 +774,16 @@ describe('from work, changing at Møhlenpris or at the bus station', () => {
       expect(cards(seen('16:22', gone.memory))[1]).toEqual(['Fremme 16:35', '410 Møhlenpris 1:48', '460E Storavatnet 0:00']);
     });
 
-    it('is not taken when it was never shown', () => {
+    it('is shown in red at first sight when it is missed by no more than a minute', () => {
       const never = seen('16:22:30', null);
+      expect(cards(never)).toEqual([viaStation, ['Fremme 16:35', '410 Møhlenpris 1:48', '460E Storavatnet −0:30', 'Rekker du den ikke: fremme 16:53']]);
+      expect(cards(seen('16:23', null))[1]).toEqual(['Fremme 16:35', '410 Møhlenpris 1:48', '460E Storavatnet −1:00', 'Rekker du den ikke: fremme 16:53']);
+    });
+
+    it('is not taken at first sight when it is missed by more than a minute', () => {
+      const never = seen('16:23:01', null);
       expect(cards(never)).toEqual([viaStation]);
-      expect(never.hidden.map(card)).toEqual([['Fremme 16:53', '410 Møhlenpris 1:48', '460E Storavatnet 17:30']]);
+      expect(never.hidden.map(card)).toEqual([['Fremme 16:53', '410 Møhlenpris 1:48', '460E Storavatnet 16:59']]);
     });
   });
 

@@ -9,6 +9,7 @@ import { FontSize, Radius, Spacing } from '@/constants/theme';
 import { noCardsText, onBoardCards, onBoardHeading, questionText, strandedAtStop } from '@/core/on-board';
 import { formatClock } from '@/core/time';
 import { useOnBoard } from '@/hooks/use-on-board';
+import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
 import { onBoardSnapshot } from '@/logging/mark';
 
@@ -27,6 +28,8 @@ export default function OnBoardScreen() {
   const { state, answer, gotOff, canGetOff, refresh, finish, end } = useOnBoard();
   const [showHidden, setShowHidden] = useState(false);
   const left = useRef(false);
+  // While the traveller waits at a stop, the time to the next vehicle runs down second by second.
+  const waitingNow = useNow(Boolean(state && !state.over && state.session.following.gotOffAt));
 
   // Back to the front page when the trip is over, and when there is none, as after a reload.
   useEffect(() => {
@@ -100,6 +103,8 @@ export default function OnBoardScreen() {
             showLabels={card.showLabel}
             showColumnHeadings={card.showColumnHeadings}
             onBoard
+            waiting={waiting}
+            now={waitingNow ?? plan?.at}
           />
         ))}
 
@@ -124,6 +129,8 @@ export default function OnBoardScreen() {
             showLabels={card.showLabel}
             showColumnHeadings={card.showColumnHeadings}
             onBoard
+            waiting={waiting}
+            now={waitingNow ?? plan?.at}
           />
         ))}
       </ScrollView>

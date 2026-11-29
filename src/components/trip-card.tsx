@@ -41,17 +41,22 @@ interface Props {
   onBoard?: boolean;
   /** The moment the card is for, ISO 8601. With it, the first vehicle shows how long there is until it leaves. */
   now?: string;
+  /**
+   * On board, while the traveller waits at a stop: the vehicle waited for
+   * shows how long there is until it leaves, counted from `now`.
+   */
+  waiting?: boolean;
 }
 
 /** One trip, laid out as in docs/design/for-avreise.html, or on board as in docs/design/om-bord.html. */
-export function TripCard({ trip, best, showLabels, showColumnHeadings, onBoard = false, now }: Props) {
+export function TripCard({ trip, best, showLabels, showColumnHeadings, onBoard = false, now, waiting = false }: Props) {
   const theme = useTheme();
   const walking = startsWalking(trip);
   const first = firstRide(trip);
   const typical = onBoard ? null : typicalDelayText(trip);
   const missed = missedTransferText(trip);
   // One line per vehicle. The walks have no rows of their own: each stands small under the time of the vehicle walked to.
-  const { lines, endWalk } = cardLines(onBoard ? rowsOnBoard(trip) : trip.rows, onBoard ? null : (now ?? null));
+  const { lines, endWalk } = cardLines(onBoard ? rowsOnBoard(trip) : trip.rows, onBoard && !waiting ? null : (now ?? null), onBoard && waiting);
 
   return (
     <View

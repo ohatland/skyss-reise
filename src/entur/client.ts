@@ -17,6 +17,16 @@ interface GraphQLResponse<T> {
   errors?: { message: string }[];
 }
 
+/**
+ * True when a call failed because it was given up, and not because something
+ * went wrong. Browsers throw an `AbortError` then; the fetch of the phone
+ * throws a plain `Error` ("Fetch request has been canceled"), so the signal is
+ * asked first. A call that is given up is not an error, and is not logged as one.
+ */
+export function isAborted(error: unknown, signal?: AbortSignal | null): boolean {
+  return signal?.aborted === true || (error instanceof Error && error.name === 'AbortError');
+}
+
 export interface EnturQueryOptions {
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
@@ -65,8 +75,7 @@ export async function enturQuery<T>(
     log.event('entur_call', { operation, ms: Date.now() - started, ok: true, status });
     return body.data;
   } catch (error) {
-    const aborted = error instanceof Error && error.name === 'AbortError';
-    if (!aborted) {
+    if (!isAborted(error, options.signal)) {
       log.event('entur_call', { operation, ms: Date.now() - started, ok: false, status });
       log.error(error, { operation, status });
     }

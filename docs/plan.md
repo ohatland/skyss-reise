@@ -563,6 +563,55 @@ Står igjen:
 - Navnet `fastestSeconds.toWork` betyr fortsatt fra–til for en engangsreise. Det er lagret i `network:v1` og `one-off-network:v1`, så et nytt navn krever at de lagrede nettene leses om.
 - Designnotatene i `docs/design/` og fasene over beskriver fortsatt alternativene og kartleggingen slik de var. De er historikk og er ikke skrevet om.
 
+### Kjente svakheter rettet (29. november 2026)
+
+Gjort på grenen `rett-svakheter` (fra `main` `0c1afd0`). Ikke committet. Ni punkter, med brukerens svar der han ble spurt. 33 suiter og 497 tester, mot 31 og 462.
+
+**1. Gangtid fra telefonens posisjon.** Brukerens ord: «vis den, bruk gps posisjonen til telefonen for å vurdere hvor lang gåtid det er igjen, poenget med å spare den var å ikke ta bort reiser jeg var på vei til».
+
+- `startOf` (`src/network/trip.ts`) regner gangen til hver startholdeplass fra posisjonen når den er kjent og brukeren er der reisen starter: innen 2 km fra adressen, eller fra holdeplassen når reisen starter på en holdeplass (hjemme). Ellers, og uten posisjon eller tilgang, er alt som før.
+- Posisjonen leses i `positionForWalk` (`src/location/position.ts`) ved hver oppdatering av forsiden og velgeren. Kortene venter høyst 1,5 sekunder på den. Den ligger bare i minnet, og logges og sendes ikke.
+- *Mine valg:* Et kort der gangen fra posisjonen er lengre enn tiden som er igjen, vises fortsatt, men under kortene man rekker, med gul gangtid og løpefigur som før. Holdeplassene er de samme som fra adressen; holdeplasser nær posisjonen, men utenfor adressens 2 km, kommer ikke med. Under 60 sekunders gange regnes som at man står på holdeplassen. Kortet sier «Gå fra min posisjon». En posisjon som er mer unøyaktig enn 150 m, brukes ikke. Forsiden spør nå om tilgang til posisjonen første gang den åpnes, ikke bare «Annen». I et merke fra et kort som starter på posisjonen, er gangen dit og «gå»-tiden utelatt.
+
+**2. Nattkort.** Et kort vises ikke når reisen varer mer enn dobbelt så lenge som den raskeste som finnes nå, og minst 30 minutter mer (`TOO_LONG_FACTOR`, `TOO_LONG_SECONDS` i `src/network/front.ts`). Det første kortet vises alltid. Gjelder forsiden og engangsreisen. *Mine valg:* varigheten regnes fra nå for et kort man burde ha gått til, ellers fra når man må gå. Kortet ligger heller ikke bak «Vis flere», men bussen står fortsatt i «Gå om bord». «Raskeste» er den korteste blant kortene nå, ikke nettets raskeste vei uten venting.
+
+**3. «passert».** Årsaken: et kort ble boardet på den holdeplassen innen rekkevidde som bussen ennå ikke hadde gått fra, og bussen var først passert når den hadde gått fra alle. Nå boardes bussen der brukeren kan gå senest hjemmefra, blant alle holdeplassene innen rekkevidde, og er passert når den har gått derfra (`boardingPoints` i `src/network/search.ts`). For hver holdeplass etter den måtte brukeren uansett ha gått enda tidligere.
+
+**4. Tapt bytte ved første blikk.** Et bytte som mangler inntil 1:00, vises nå i rødt også første gang det sees. På forsiden gjelder det når ingen vei har ett minutt på hvert bytte (som i den gamle motoren); om bord gjelder det byttene etter det første. Et bytte som er oppgitt, tas ikke igjen før det rekkes.
+
+**5. Samme avgang to ganger om bord.** Om bord og velgeren på en holdeplass slår dem sammen som forsiden (`oneOfEachRun` i `src/network/timetable.ts`): turen som melder sanntid, og begge spørres om.
+
+**6. Skiltet.** Prognosen fra Entur henter nå `destinationDisplay`, og velgeren, kortene og overskriften om bord viser skiltet der bussen boardes. En buss uten oppslått prognose står med siste holdeplass som før; velgeren slår opp alle bussene den lister.
+
+**7. Merker fra en engangsreise** sender bare at merket ble laget, reisetypen, skjermen og overgangstidene per kort. Ingen linjer, klokkeslett, datoer, holdeplasser eller turer. Teksten og kategorien følger som før i `mark_noted`.
+
+**8. Avbrutte kall.** Årsaken: på iPhone kaster `fetch` en vanlig `Error` («Fetch request has been canceled») ved avbrudd, ikke `AbortError`, så de ble logget som feil (`stop_calls`, `stop_search`, `vehicle_positions`, `network_expected`). `isAborted` (`src/entur/client.ts`) spør nå signalet først. I tillegg: rutetidene for døgnet deles mellom skjermene, og ble avbrutt sammen med den skjermen som spurte først. En annen skjerm som ventet på samme svar, fikk da en feil («Fikk ikke oppdatert fra Entur»). De hentes nå uten den enes signal.
+
+**9. Merket «Tidene henger»** (27. november kl. 07:28, om bord, til jobb, kategori «Treg app»). Funnet i PostHog:
+
+- Brukeren hadde gått av 410 på Frieda Fasmer kl. 07:23:34 og ventet der. Appen oppdaterte hvert 20. sekund hele tiden, uten feil, og planen var 1,5 sekunder gammel da merket ble laget. Oppdateringen hang altså ikke.
+- Kortet viste 23E med overgangstid 9:32, regnet fra da han gikk av. Da merket ble laget, var det 4:26 igjen til bussen gikk. To minutter senere viste kortet 9:57. Tallet sto stille eller økte mens han ventet.
+- Rettet: mens brukeren venter på en holdeplass, viser første rad hvor lenge det er til bussen går, og teller ned hvert sekund (`cardLines` med `waiting`, `src/hooks/use-now.ts`). Reglene for planen er ikke endret.
+- *Hvor sikker:* at tallet sto stille, er sikkert fra loggen. At det var dette brukeren mente, er min tolkning. Appen hadde vært i bakgrunnen 07:25:23–07:27:06 og 07:28:00–07:28:19, og hentet nytt med en gang den kom fram begge ganger.
+
+Sett i nettleseren søndag 29. november 2026 ca. 18:30–18:40, 375 px bred, mot Entur, på port 8081:
+
+- Til jobb, Fra jobb og Annen viste kort. Uten posisjon var kortene som før.
+- Med en simulert posisjon på Bryggen under «Annen» sto kortene som «Avgang Bryggen» uten gange, 950 fra Bergen busstasjon (2:49 igjen, 21:03 gange) lå nederst blant kortene i stedet for øverst, og et kort fra Bradbenken sa «Gå fra min posisjon».
+- «Gå om bord» viste skiltet: bybanen som «Bergen sentrum» (siste holdeplass er Byparken) og 53 som «Hjellestad-Milde». Linje 12 ble slått opp hos Entur: skiltet er «Lægdene - Montana», siste holdeplass «Mannsverk garasje».
+- Om bord på bybanen: kort med bytter i rødt på −0:57 og −1:00 ved første blikk, med «Rekker du den ikke». «Jeg har gått av» ga «Du venter på Kokstadflaten», og tiden til neste bane gikk fra 8:52 til 8:45 på sju sekunder.
+- `network:v1`, `one-off-network:v1` og `recent-places:v1` var uendret etter prøven (samme lengde og sjekksum). Ingen feil i konsollen. Ingen merker ble sendt.
+
+Ikke prøvd: telefon, ekte posisjon og spørsmålet om tilgang på forsiden, «passert» fra jobb mot Entur over tid, nattkortene om natten, samme avgang to ganger mot Entur, et merke fra en engangsreise (ingen merker skulle sendes), og avbrutte kall på iPhone. Alt dette er dekket av tester, men ikke sett.
+
+Står igjen:
+
+- Uten posisjon kan kortet øverst fortsatt være et brukeren ikke rekker (sett: 950 med 3:19 igjen og 24:46 gange). Det er som avtalt, men nettleseren på utviklingsmaskinen har ingen posisjon.
+- Regelen i punkt 4 gir flere røde kort om bord om kvelden, der mange bytter mangler under ett minutt.
+- Tiden til første buss på forsiden oppdateres bare hvert 30. sekund. Den kan telle ned hvert sekund som om bord, om brukeren vil.
+- Om bord mot sentrum gir fortsatt svært mange kort bak «Vis flere» (135 i prøven).
+- Gangtiden er luftlinje ganger 1,3 i 1,25 m/s. Et kort med litt lengre gange enn tid rangeres ned selv om det rekkes med raske skritt.
+
 ### Åpne spørsmål til brukeren
 
 - Skal appen vise hvor du bør gå av som en del av kortet, eller først når du nærmer deg?

@@ -125,6 +125,38 @@ describe('cardLines', () => {
     expect(cardLines([first], after).lines[0].margin).toBeNull();
   });
 
+  describe('while the traveller waits at a stop', () => {
+    // Got off four minutes before the 23E leaves, and has waited three of them.
+    const waitedFor: RideRow = { ...next, transfer: transfer(240, 0) };
+    const oneMinuteLeft = new Date(new Date(waitedFor.departure.expected).getTime() - 60 * 1000).toISOString();
+
+    it('tells how long there is until the vehicle waited for leaves, and not the transfer time from when they got off', () => {
+      const then: RideRow = { ...ride(), line: '51', transfer: transfer(300, 0) };
+      const { lines } = cardLines([waitedFor, then], oneMinuteLeft, true);
+      expect(lines[0].margin).toEqual({ seconds: 60, status: 'tight' });
+      // A change further ahead is a transfer time as ever.
+      expect(lines[1].margin).toEqual({ seconds: 300, status: 'good' });
+    });
+
+    it('runs down as the moment moves, where the transfer time stood still', () => {
+      const later = new Date(new Date(oneMinuteLeft).getTime() + 20 * 1000).toISOString();
+      expect(cardLines([waitedFor], later, true).lines[0].margin).toEqual({ seconds: 40, status: 'tight' });
+      expect(cardLines([waitedFor], later).lines[0].margin).toEqual({ seconds: 240, status: 'good' });
+    });
+
+    it('calls for running when the walk to another stop is longer than the time there is', () => {
+      const [line] = cardLines([walk('between', krokas, work), { ...waitedFor, transfer: transfer(16, 224, true) }], oneMinuteLeft, true).lines;
+      expect(line.margin).toEqual({ seconds: 60, status: 'tight' });
+      expect(line.walk).toEqual({ time: '3:44', longerThanTransfer: true });
+    });
+
+    it('falls back on the transfer time once the vehicle has left, and without a moment to count from', () => {
+      const after = new Date(new Date(waitedFor.departure.expected).getTime() + 1000).toISOString();
+      expect(cardLines([waitedFor], after, true).lines[0].margin).toEqual({ seconds: 240, status: 'good' });
+      expect(cardLines([waitedFor], null, true).lines[0].margin).toEqual({ seconds: 240, status: 'good' });
+    });
+  });
+
   it('shows the walk between platforms under the transfer time, as before', () => {
     const [, line] = cardLines([first, { ...next, transfer: transfer(108, 152) }], now).lines;
     expect(line.walk).toEqual({ time: '2:32', longerThanTransfer: true });

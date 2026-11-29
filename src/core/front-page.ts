@@ -130,8 +130,13 @@ export interface CardLine {
  * rows of their own for walking. The walk to a vehicle stands under its time,
  * and the walk from the last stop to the address is given apart. `now` is the
  * moment the card is for; without it the first vehicle has no time to tell.
+ *
+ * With `waiting`, the traveller stands at a stop and the first line is the
+ * vehicle they wait for. Its time is then how long there is until it leaves,
+ * counted from `now`, and not the transfer time from when they got off, which
+ * would stand still while they wait.
  */
-export function cardLines(rows: TripRow[], now: string | null): { lines: CardLine[]; endWalk: WalkRow | null } {
+export function cardLines(rows: TripRow[], now: string | null, waiting = false): { lines: CardLine[]; endWalk: WalkRow | null } {
   const lines: CardLine[] = [];
   let walked = 0;
   let endWalk: WalkRow | null = null;
@@ -143,12 +148,15 @@ export function cardLines(rows: TripRow[], now: string | null): { lines: CardLin
     }
     const walkLine = (longerThan: number | null): TransferWalkLine | null =>
       walked >= SHOWN_WALK_MIN_SECONDS ? { time: formatMargin(walked), longerThanTransfer: longerThan !== null && walked > longerThan } : null;
-    if (row.transfer) {
+    const untilItLeaves = now && lines.length === 0 ? (new Date(row.departure.expected).getTime() - new Date(now).getTime()) / 1000 : null;
+    if (row.transfer && waiting && untilItLeaves !== null && untilItLeaves >= 0) {
+      const walk = walked > 0 ? walkLine(untilItLeaves) : transferWalkLine({ ...row.transfer, marginSeconds: untilItLeaves });
+      lines.push({ row, margin: { seconds: untilItLeaves, status: marginStatus(untilItLeaves) }, walk });
+    } else if (row.transfer) {
       // A walk between two stops is taken off the transfer time already, so it never calls for running here.
       lines.push({ row, margin: { seconds: row.transfer.marginSeconds, status: row.transfer.status }, walk: walked > 0 ? walkLine(null) : transferWalkLine(row.transfer) });
     } else {
-      const seconds = now && lines.length === 0 ? (new Date(row.departure.expected).getTime() - new Date(now).getTime()) / 1000 : null;
-      const shown = seconds !== null && seconds >= 0 ? seconds : null;
+      const shown = untilItLeaves !== null && untilItLeaves >= 0 ? untilItLeaves : null;
       lines.push({ row, margin: shown === null ? null : { seconds: shown, status: marginStatus(shown) }, walk: walkLine(shown) });
     }
     walked = 0;

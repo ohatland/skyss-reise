@@ -20,6 +20,8 @@ export interface TimetableTrip {
   aimed?: number[];
   /** The platform at each stop, where Entur's forecast for the vehicle has been looked up. Absent otherwise. */
   platforms?: (string | null)[];
+  /** What the sign of the vehicle says at each stop, where Entur's forecast for it has been looked up. Absent otherwise. */
+  signs?: (string | null)[];
   /** True once Entur has recorded that the vehicle left a stop: its forecast is then measured. */
   started?: boolean;
 }
@@ -30,6 +32,33 @@ export interface Timetable {
   /** Stop place ids. The trips refer to them by index. */
   stops: string[];
   trips: TimetableTrip[];
+}
+
+/**
+ * Entur lists some departures twice, as two journeys with one timetable. They
+ * are one vehicle to the traveller. Two runs with the same key are such a pair:
+ * the same line, stops and timetable.
+ */
+export const runKey = (trip: TimetableTrip): string => `${trip.line}|${trip.stops.join(',')}|${(trip.aimed ?? trip.times).join(',')}`;
+
+/**
+ * For each run, the run that stands for it: itself, or of several that are the
+ * same departure, the one that reports, and failing that the first. By index.
+ */
+export function oneOfEachRun(trips: TimetableTrip[]): number[] {
+  const groups = new Map<string, number[]>();
+  trips.forEach((trip, t) => {
+    const key = runKey(trip);
+    const same = groups.get(key);
+    if (same) same.push(t);
+    else groups.set(key, [t]);
+  });
+  const standsFor = new Array<number>(trips.length);
+  for (const same of groups.values()) {
+    const one = same.find((t) => trips[t].started) ?? same[0];
+    for (const t of same) standsFor[t] = one;
+  }
+  return standsFor;
 }
 
 const TIMETABLE_QUERY = `

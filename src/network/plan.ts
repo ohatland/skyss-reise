@@ -8,7 +8,8 @@ import { CARDS_AHEAD_SECONDS, planFrontPage, type FrontMemory, type FrontPage } 
 import { expectedKey, fetchExpected, withRealtime, type Expected } from '@/network/realtime';
 import { indexTimetable, secondsInto } from '@/network/search';
 import { fetchTimetable, joinTimetables, type Timetable } from '@/network/timetable';
-import { accessFor, endsOf } from '@/network/trip';
+import type { Point } from '@/network/geometry';
+import { startOf } from '@/network/trip';
 import type { Network } from '@/network/types';
 
 /** How many times the forecasts of the vehicles in the cards are looked up and the search run again. */
@@ -66,7 +67,9 @@ export function timetableFor(network: Network, date: string, options: EnturQuery
   const key = `${date}|${network.builtAt}`;
   let found = timetables.get(key);
   if (!found) {
-    found = fetchTimetable(network, date, options);
+    // The timetable is shared by every screen that searches, so it is not given up with the one that asked first:
+    // another may be waiting for the same answer, and would be told of a failure that is none.
+    found = fetchTimetable(network, date, { ...options, signal: undefined });
     timetables.set(key, found);
     // A failed fetch is not kept, so that the next look tries again.
     found.catch(() => timetables.delete(key));
@@ -82,6 +85,11 @@ export interface NetworkPlanDeps {
   memory?: FrontMemory | null;
   /** True for the picker: every bus that can be boarded then has its forecast looked up. */
   boarding?: boolean;
+  /**
+   * Where the phone is, when that is known. The walk to the first stop is then
+   * counted from there, see `startOf`. It is not logged, and not sent to Entur.
+   */
+  position?: Point | null;
 }
 
 /**
@@ -104,7 +112,7 @@ export async function planInNetwork(network: Network, tripType: TripId, now: Dat
   const base = joinTimetables(own, beside, nowSeconds - 3600, nowSeconds + CARDS_AHEAD_SECONDS + TRIP_AHEAD_SECONDS);
   const timetableMs = Date.now() - started;
 
-  const { origin, target } = accessFor(network, tripType);
+  const { origin, target, ends, fromPosition } = startOf(network, tripType, deps.position ?? null);
   const midnight = new Date(osloIso(date, '00:00')).getTime();
 
   let searchMs = 0;
@@ -114,7 +122,7 @@ export async function planInNetwork(network: Network, tripType: TripId, now: Dat
   for (let round = 0; round <= ROUNDS; round++) {
     const searching = Date.now();
     const index = indexTimetable(expected.size ? withRealtime(base, expected) : base, network.stops, network.limits.transferWalkMetres);
-    found = planFrontPage({ ends: endsOf(network, tripType), index, origin, target, now, memory: deps.memory ?? null, lookUpBoarding: deps.boarding });
+    found = planFrontPage({ ends, index, origin, target, now, memory: deps.memory ?? null, lookUpBoarding: deps.boarding, fromPosition });
     searchMs += Date.now() - searching;
     if (round === ROUNDS) break;
 

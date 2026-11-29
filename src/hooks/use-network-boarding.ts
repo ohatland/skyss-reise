@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { REFRESH_INTERVAL_MS } from '@/config';
 import type { BoardingStop } from '@/core/boarding';
 import { useActive } from '@/hooks/use-active';
+import { isAborted } from '@/entur/client';
 import { log } from '@/logging/logger';
 import { fetchBoardingInNetwork } from '@/network/boarding';
 import type { Network } from '@/network/types';
@@ -46,7 +47,7 @@ export function useNetworkBoarding(waiting: { stopId: string; date: string; netw
       setFound({ stops, at: now.toISOString() });
       setFailed(false);
     })().catch((error: unknown) => {
-      if (current.signal.aborted) return;
+      if (isAborted(error, current.signal)) return;
       log.error(error, { where: 'fetchBoardingInNetwork' });
       setFailed(true);
     });

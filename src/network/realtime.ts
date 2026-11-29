@@ -3,7 +3,7 @@ import type { Timetable, TimetableTrip } from '@/network/timetable';
 
 /** What Entur expects of one vehicle today: when it leaves each stop place it calls at, in order. */
 export interface Expected {
-  calls: { stop: string; aimed: number; expected: number; platform: string | null }[];
+  calls: { stop: string; aimed: number; expected: number; platform: string | null; sign?: string | null }[];
   /** True once it has left a stop. */
   started: boolean;
   cancelled: boolean;
@@ -15,6 +15,7 @@ interface CallResponse {
   expectedDepartureTime: string;
   actualDepartureTime: string | null;
   cancellation: boolean | null;
+  destinationDisplay?: { frontText: string | null } | null;
 }
 
 /** Entur's forecast for the calls of one vehicle, in seconds from midnight at `midnight`. */
@@ -29,6 +30,7 @@ export function toExpected(calls: CallResponse[], midnight: number): Expected {
               aimed: seconds(call.aimedDepartureTime),
               expected: seconds(call.expectedDepartureTime),
               platform: call.quay.publicCode || null,
+              sign: call.destinationDisplay?.frontText || null,
             },
           ]
         : [],
@@ -54,7 +56,7 @@ export async function fetchExpected(
   options: EnturQueryOptions = {},
 ): Promise<Map<string, Expected>> {
   const found = new Map<string, Expected>();
-  const fields = 'estimatedCalls(date: $date) { quay { publicCode stopPlace { id } } aimedDepartureTime expectedDepartureTime actualDepartureTime cancellation }';
+  const fields = 'estimatedCalls(date: $date) { quay { publicCode stopPlace { id } } aimedDepartureTime expectedDepartureTime actualDepartureTime cancellation destinationDisplay { frontText } }';
   for (let i = 0; i < journeyIds.length; i += 20) {
     const ids = journeyIds.slice(i, i + 20);
     const query = `query NetworkExpected($date: Date) { ${ids.map((id, k) => `j${k}: serviceJourney(id: ${JSON.stringify(id)}) { ${fields} }`).join(' ')} }`;
@@ -77,6 +79,8 @@ export function withExpected(trip: TimetableTrip, expected: Expected, stops: str
   const aimed = trip.aimed ?? trip.times;
   const times: number[] = [];
   const platforms: (string | null)[] = [];
+  const signs: (string | null)[] = [];
+  let sign: string | null = null;
   let next = 0;
   let delay = 0;
   for (let i = 0; i < trip.stops.length; i++) {
@@ -86,15 +90,18 @@ export function withExpected(trip: TimetableTrip, expected: Expected, stops: str
       if (expected.calls[k].stop === id) {
         delay = expected.calls[k].expected - expected.calls[k].aimed;
         platform = expected.calls[k].platform;
+        // The sign can change on the way. A stop the forecast does not have keeps that of the stop before it.
+        sign = expected.calls[k].sign ?? sign;
         next = k + 1;
         break;
       }
     }
     platforms.push(platform);
+    signs.push(sign);
     // Never before the stop it has just left: a forecast can have a vehicle catch up, not overtake itself.
     times.push(Math.max(aimed[i] + delay, times[i - 1] ?? -Infinity));
   }
-  return { ...trip, times, aimed, platforms, started: expected.started };
+  return { ...trip, times, aimed, platforms, signs, started: expected.started };
 }
 
 /** The timetable with Entur's forecast for the vehicles looked up, and without those that are cancelled. */

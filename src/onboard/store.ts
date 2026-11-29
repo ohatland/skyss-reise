@@ -1,3 +1,4 @@
+import { isAborted } from '@/entur/client';
 import { log as appLog } from '@/logging/logger';
 import type { TripId } from '@/model/types';
 import type { Network } from '@/network/types';
@@ -127,7 +128,7 @@ export function createOnBoardStore(look: Look = refresh) {
           ),
         );
       } catch (error) {
-        if (current.signal.aborted || state?.session !== before.session) return;
+        if (isAborted(error, current.signal) || state?.session !== before.session) return;
         appLog.error(error, { where: 'onBoard.refresh' });
         set({ ...state, failed: true });
       } finally {

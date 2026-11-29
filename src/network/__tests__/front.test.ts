@@ -6,7 +6,7 @@ import { setLogSinks } from '@/logging/logger';
 import { TRIP_TYPES } from '@/model/places';
 import { linesAndStopsOf } from '@/network/cards';
 import { planFrontPage, type FrontMemory } from '@/network/front';
-import { datesBeside, planInNetwork } from '@/network/plan';
+import { datesBeside, planInNetwork, timetableFor } from '@/network/plan';
 import { withRealtime, type Expected } from '@/network/realtime';
 import { indexTimetable } from '@/network/search';
 import { joinTimetables, secondsBetweenDates, type Timetable, type TimetableResponse } from '@/network/timetable';
@@ -39,7 +39,7 @@ const lateBy = (table: Timetable, line: string, seconds: number): [string, Expec
   ];
 };
 
-const look = (table: Timetable, clock: string, memory: FrontMemory | null = null, over: { origin?: Record<string, number>; delays?: [string, number][]; lookUpBoarding?: boolean } = {}) =>
+const look = (table: Timetable, clock: string, memory: FrontMemory | null = null, over: { origin?: Record<string, number>; delays?: [string, number][]; lookUpBoarding?: boolean; fromPosition?: boolean } = {}) =>
   planFrontPage({
     ends: TRIP_TYPES.toWork,
     index: indexTimetable(withRealtime(table, new Map((over.delays ?? []).map(([line, seconds]) => lateBy(table, line, seconds)))), stops, 300),
@@ -48,6 +48,7 @@ const look = (table: Timetable, clock: string, memory: FrontMemory | null = null
     now: moment(clock),
     memory,
     lookUpBoarding: over.lookUpBoarding,
+    fromPosition: over.fromPosition,
   });
 
 /** A card as it reads: the first vehicle and when it leaves, then each change with its transfer time, and when the traveller is there. */
@@ -141,14 +142,26 @@ describe('a vehicle that has just left', () => {
     expect(found.trips.map(text)[0]).toBe('410 07:13, 24 07:35 (12:00), fremme 07:55');
   });
 
-  it('is the last stop within reach it has left, while a vehicle still to come at one of them is no such card', () => {
+  it('has passed once it has left the stop its card boards it at, though it calls at another stop within reach after', () => {
     const through = trip('410', [['home', '07:10'], ['near', '07:13'], ['a', '07:20']]);
     const table = timetable([through, the23E]);
+    const from = (found: { rows: TripCard['rows'] }) => found.rows.find((row) => row.kind === 'ride');
+    // Home lets the traveller leave latest: the other stop is ten minutes away, and the bus there three minutes later.
     const both = { origin: { home: 0, near: 600 } };
-    // Gone from home, and at the other stop in two minutes: a card the traveller is late for.
-    expect(look(table, '07:11', null, both).trips[0]).toMatchObject({ late: true, left: false });
-    const [gone] = look(table, '07:14', null, both).left;
-    expect(gone.rows.find((row) => row.kind === 'ride')).toMatchObject({ from: { id: 'near' } });
+    expect(from(look(table, '07:09', null, both).trips[0])).toMatchObject({ from: { id: 'home' } });
+    const gone = look(table, '07:11', null, both);
+    expect(gone.trips).toEqual([]);
+    expect(gone.left.map((card) => [card.left, from(card)?.from.id])).toEqual([[true, 'home']]);
+    // It is not a card from the other stop meanwhile, and is gone five minutes after it left home.
+    expect(look(table, '07:15:01', null, both)).toMatchObject({ trips: [], left: [], hidden: [] });
+  });
+
+  it('is boarded at the later stop when that lets the traveller leave later, and has not passed until it has left it', () => {
+    const through = trip('410', [['home', '07:10'], ['near', '07:13'], ['a', '07:20']]);
+    const found = look(timetable([through, the23E]), '07:11', null, { origin: { home: 600, near: 0 } });
+    expect(found.left).toEqual([]);
+    expect(found.trips[0]).toMatchObject({ late: false, left: false });
+    expect(found.trips[0].rows.find((row) => row.kind === 'ride')).toMatchObject({ from: { id: 'near' } });
   });
 });
 
@@ -190,9 +203,100 @@ describe('a change that turns tight or is missed', () => {
     expect(look(morning, '07:01', null, { delays: [['410', 90]] }).trips.map(text)).toContain('410 07:11, 24 07:35 (13:30), fremme 07:55');
   });
 
+  it('is shown in red when it is first seen as missed by no more than a minute and no way has the minute', () => {
+    const only = timetable([the410, the23E]);
+    const [red] = look(only, '07:01', null, { delays: [['410', 150]] }).trips;
+    expect(text(red)).toBe('410 07:12, 23E 07:22 (−0:30), fremme 07:40');
+    // With no way on that is caught, there is nothing to tell under it.
+    expect(missedTransferText(red)).toBeNull();
+    expect(text(look(only, '07:01', null, { delays: [['410', 180]] }).trips[0])).toBe('410 07:13, 23E 07:22 (−1:00), fremme 07:40');
+    // Missed by more than the minute, it is not taken, and the bus leads nowhere.
+    expect(look(only, '07:01', null, { delays: [['410', 181]] }).trips).toEqual([]);
+  });
+
+  it('is shown in red with when the traveller is there otherwise, where a later way is caught with less than a minute', () => {
+    // After the 23E, a 26 that leaves a as the late 410 is there: caught with nothing to spare, so no way has the minute.
+    const the26 = trip('26', [['a', '07:22:30'], ['work', '07:50']]);
+    const [red] = look(timetable([the410, the23E, the26]), '07:01', null, { delays: [['410', 150]] }).trips;
+    expect(text(red)).toBe('410 07:12, 23E 07:22 (−0:30), fremme 07:40');
+    expect(missedTransferText(red)).toBe('Rekker du den ikke: fremme 07:50');
+  });
+
+  it('is not taken again at first sight once it has been given up', () => {
+    const first = look(morning, '07:00');
+    const givenUp = look(timetable([the410, the23E]), '07:01', first.memory, { delays: [['410', 301]] });
+    expect(givenUp.memory.removed).toHaveLength(1);
+    // Half a minute too late: within the minute, but given up, and so not shown.
+    expect(look(timetable([the410, the23E]), '07:02', givenUp.memory, { delays: [['410', 150]] }).trips).toEqual([]);
+  });
+
   it('is shown as tight when there is no safer way', () => {
     const found = look(timetable([the410, the23E]), '07:01', null, { delays: [['410', 90]] });
     expect(found.trips.map(text)).toEqual(['410 07:11, 23E 07:22 (0:30), fremme 07:40']);
+  });
+});
+
+describe('a trip that lasts far longer than the fastest one', () => {
+  // The 420 is at work in half an hour. The 430 leaves five minutes before it, and waits at a until nine.
+  const fast = trip('420', [['home', '07:10'], ['work', '07:40']]);
+  const waits = trip('430', [['home', '07:05'], ['a', '07:15']]);
+  const atNine = trip('431', [['a', '09:00'], ['work', '09:20']]);
+
+  it('is not shown, nor kept for "show more", when it lasts more than twice as long and half an hour more', () => {
+    const found = look(timetable([fast, waits, atNine]), '07:00');
+    expect(found.trips.map(text)).toEqual(['420 07:10, fremme 07:40']);
+    expect(found.hidden).toEqual([]);
+    // Its vehicle can still be picked by a traveller who is on it.
+    expect(found.boarding[0].choices.map((choice) => choice.line)).toEqual(['430', '420']);
+  });
+
+  it('is shown when it is the only one, so that the front page is never empty while a bus goes', () => {
+    expect(look(timetable([waits, atNine]), '07:00').trips.map(text)).toEqual(['430 07:05, 431 09:00 (105:00), fremme 09:20']);
+  });
+
+  it('is shown when it lasts more than twice as long but less than half an hour more', () => {
+    // Ten minutes against thirty-five: more than twice, and twenty-five minutes more.
+    const quick = trip('440', [['home', '07:10'], ['work', '07:20']]);
+    const slow = trip('441', [['home', '07:12'], ['work', '07:47']]);
+    const found = look(timetable([quick, slow]), '07:10');
+    expect([...found.trips, ...found.hidden].map(text)).toEqual(['440 07:10, fremme 07:20', '441 07:12, fremme 07:47']);
+  });
+
+  it('is shown when it lasts half an hour more but not twice as long', () => {
+    const long = trip('450', [['home', '07:10'], ['work', '08:10']]);
+    const longer = trip('451', [['home', '07:12'], ['work', '08:50']]);
+    const found = look(timetable([long, longer]), '07:10');
+    expect([...found.trips, ...found.hidden].map(text)).toEqual(['450 07:10, fremme 08:10', '451 07:12, fremme 08:50']);
+  });
+
+  it('counts from now for a card the traveller should have set out for, and from when it leaves otherwise', () => {
+    // A bus in fifty minutes that is at work in half an hour is as fast as one that leaves now.
+    const later = trip('421', [['home', '07:50'], ['work', '08:20']]);
+    expect(look(timetable([fast, later]), '07:00').trips.map(text)).toEqual(['420 07:10, fremme 07:40', '421 07:50, fremme 08:20']);
+  });
+});
+
+describe('with the walk counted from where the phone is', () => {
+  // Ten minutes on foot to the stop. The 460 leaves in five, the 461 in twenty.
+  const soon = trip('460', [['home', '07:05'], ['work', '07:30']]);
+  const then = trip('461', [['home', '07:20'], ['work', '07:50']]);
+  const table = timetable([soon, then]);
+  const walk = { origin: { home: 600 } };
+
+  it('shows a card the traveller does not catch on foot below those they do, and still shows it', () => {
+    const found = look(table, '07:00', null, { ...walk, fromPosition: true });
+    expect(found.trips.map((card) => [text(card), card.late])).toEqual([
+      ['461 07:20, fremme 07:50', false],
+      ['460 07:05, fremme 07:30', true],
+    ]);
+    expect(found.hidden).toEqual([]);
+  });
+
+  it('leaves the order as it was when the walk is from the address', () => {
+    expect(look(table, '07:00', null, walk).trips.map((card) => [text(card), card.late])).toEqual([
+      ['460 07:05, fremme 07:30', true],
+      ['461 07:20, fremme 07:50', false],
+    ]);
   });
 });
 
@@ -324,5 +428,16 @@ describe('planInNetwork', () => {
     expect(asked).toEqual(['timetable 2026-12-01', `timetable ${DAY}`, `forecast ${DAY}`]);
     expect(plan.trips.map(text)).toEqual(['N 00:43, fremme 01:23']);
     expect(plan.trips[0].rows[0]).toMatchObject({ date: DAY, serviceJourneyId: 'journey:N' });
+  });
+
+  it('does not give up the timetable with the screen that asked for it first, since others wait for the same answer', async () => {
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      signals.push(init.signal);
+      return { ok: true, status: 200, json: async () => ({ data: { lines: [] } }) } as Response;
+    }) as unknown as typeof fetch;
+    const asking = new AbortController();
+    await timetableFor({ ...network, builtAt: 'shared' }, DAY, { fetchImpl, signal: asking.signal });
+    expect(signals).toEqual([undefined]);
   });
 });

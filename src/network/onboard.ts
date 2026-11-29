@@ -1,10 +1,11 @@
-import { PLAN_MIN_MARGIN_SECONDS } from '@/core/transfer';
+import { MISSED_GRACE_SECONDS, PLAN_MIN_MARGIN_SECONDS } from '@/core/transfer';
 import { transferKey, transfersOf, transfersThatMayBeCaught } from '@/network/transfers';
 import { holdsWithMargin, isComfortable, rankTrips, type PlannedTrip, type RideRow, type TripCard } from '@/core/trips';
 import type { JourneyCall } from '@/entur/journey';
 import type { TripEnds, TripId } from '@/model/types';
 import { toTripCard } from '@/network/cards';
-import { earliestWith, momentAt, secondsInto, type FoundRide, type SearchIndex } from '@/network/search';
+import { earliestWith, headingOf, momentAt, secondsInto, type FoundRide, type SearchIndex } from '@/network/search';
+import { oneOfEachRun } from '@/network/timetable';
 import type { Access, NetworkStop } from '@/network/types';
 import { cardsAroundPlan, heldFrom, type OnBoardPlan, type PlanMemory, type PlanReason } from '@/onboard/follow';
 import { describeVehicle, follow, type Following } from '@/onboard/vehicle';
@@ -126,7 +127,9 @@ function beats(other: PlannedTrip, card: PlannedTrip): boolean {
  *
  * A vehicle that can be boarded at several stops ahead is one card. It is
  * boarded where the traveller is there first, and among such stops where the
- * transfer time is largest, the first of them when they are equal.
+ * transfer time is largest, the first of them when they are equal. A
+ * departure Entur lists twice, as two journeys with one timetable, is one
+ * vehicle and one card, as on the front page.
  *
  * The rules are those of docs/design/om-bord.md: the active plan is there first with a minute on
  * every change and is held on to; a change forecast as missed stays, in red,
@@ -206,10 +209,19 @@ export function planOnBoardInNetwork(input: NetworkOnBoardInput): NetworkOnBoard
     for (const walk of index.walks[stay.stop]) reach(walk.to, { stay, walk: walk.seconds });
   }
 
+  // Entur lists some departures twice. They are one vehicle and one card: the journey that reports is the one, and
+  // the other is asked about with it, since either may be the one.
+  const standsFor = oneOfEachRun(trips);
+  const twins = new Map<string, string[]>();
+  trips.forEach((trip, t) => {
+    const one = trips[standsFor[t]].journeyId;
+    if (standsFor[t] !== t) twins.set(one, [...(twins.get(one) ?? []), trip.journeyId]);
+  });
+
   const changes = new Map<number, Change[]>();
   const late = new Map<string, number>();
   trips.forEach((trip, t) => {
-    if (isOwn(trip)) return;
+    if (isOwn(trip) || standsFor[t] !== t) return;
     for (let position = 0; position < trip.stops.length - 1; position++) {
       const from = near.get(trip.stops[position]);
       if (!from) continue;
@@ -242,7 +254,7 @@ export function planOnBoardInNetwork(input: NetworkOnBoardInput): NetworkOnBoard
     let found: (Way & { off: number }) | null = null;
     const loose = transferSeconds > 0 ? search(t, position, 0) : null;
     if (loose && loose.rides.every((ride, k) => k === 0 || ride.marginSeconds! >= transferSeconds)) found = loose;
-    else if (transferSeconds === 0 || loose) {
+    else if (transferSeconds <= 0 || loose) {
       const way = earliestWith(index, { trip: t, position }, target, transferSeconds, until);
       if (way) {
         const off = trips[t].stops.indexOf(stopIndex.get(way.rides[0].to.id)!, position + 1);
@@ -272,6 +284,7 @@ export function planOnBoardInNetwork(input: NetworkOnBoardInput): NetworkOnBoard
       from: index.stops[trip.stops[change.position]],
       departs: trip.times[change.position],
       aimedDeparts: (trip.aimed ?? trip.times)[change.position],
+      destination: headingOf(index, trip, change.position),
       fromPlatform: trip.platforms?.[change.position] ?? null,
       walkSecondsBefore: change.walk,
       marginSeconds: change.margin,
@@ -281,7 +294,8 @@ export function planOnBoardInNetwork(input: NetworkOnBoardInput): NetworkOnBoard
 
   const tripByJourney = new Map<string, number>();
   trips.forEach((trip, t) => {
-    if (!isOwn(trip)) tripByJourney.set(trip.journeyId, t);
+    // A way remembered by the journey that turned out not to report is followed by the one that does.
+    if (!isOwn(trip)) tripByJourney.set(trip.journeyId, standsFor[t]);
   });
 
   /** A trip named by its vehicles and stops, with the times as they are now. Null when it can no longer be made. */
@@ -314,7 +328,7 @@ export function planOnBoardInNetwork(input: NetworkOnBoardInput): NetworkOnBoard
         arrives: trip.times[off],
         aimedDeparts: (trip.aimed ?? trip.times)[on],
         aimedArrives: (trip.aimed ?? trip.times)[off],
-        destination: index.stops[trip.stops[trip.stops.length - 1]].name,
+        destination: headingOf(index, trip, on),
         fromPlatform: trip.platforms?.[on] ?? null,
         toPlatform: trip.platforms?.[off] ?? null,
         live: trip.started === true,
@@ -382,8 +396,12 @@ export function planOnBoardInNetwork(input: NetworkOnBoardInput): NetworkOnBoard
     const allowed = all.filter((change) => transfers.allowKey(keyOf(change), change.margin));
     const inTime = allowed.filter((change) => change.margin >= 0);
 
-    const shown = wayBy(t, allowed, 0);
-    const safe = shown && shown.change.margin >= 0 ? shown : wayBy(t, inTime, 0);
+    // A change further ahead that is missed by no more than a minute is taken too, in red, where the rule takes it:
+    // it may yet be caught. Otherwise the way on is one where every change after the first is caught.
+    const graced = wayBy(t, allowed, -MISSED_GRACE_SECONDS);
+    const gracedHolds = graced !== null && graced.rides.slice(2).every((ride, k) => transfers.allowKey(changeKey(graced.rides[k + 1], ride), ride.marginSeconds!));
+    const shown = gracedHolds ? graced : wayBy(t, allowed, 0);
+    const safe = shown && margins(shown).every((margin) => margin >= 0) ? shown : wayBy(t, inTime, 0);
     if (safe) {
       caught.push(safe);
       const found = search(t, Math.min(...inTime.map((change) => change.position)), 0);
@@ -466,8 +484,9 @@ export function planOnBoardInNetwork(input: NetworkOnBoardInput): NetworkOnBoard
   const offAt = new Set(everyCard.flatMap((card) => [card, ...card.alternatives]).map((trip) => rideRows(trip)[0].to.id));
   const alightings = stays.filter((stay) => offAt.has(calls[stay.call].stopPlaceId)).map((stay) => ({ alighting: stay.call }));
 
-  const shownVehicles = cards.trips.flatMap((card) => rideRows(card).map((row) => row.serviceJourneyId)).filter((id) => id !== ownId);
-  const lateFirst = [...late].sort((a, b) => a[1] - b[1]).slice(0, LATE_LOOKUPS).map(([id]) => id);
+  const withTwins = (id: string) => [id, ...(twins.get(id) ?? [])];
+  const shownVehicles = cards.trips.flatMap((card) => rideRows(card).map((row) => row.serviceJourneyId)).filter((id) => id !== ownId).flatMap(withTwins);
+  const lateFirst = [...late].sort((a, b) => a[1] - b[1]).slice(0, LATE_LOOKUPS).flatMap(([id]) => withTwins(id));
 
   return {
     plan: {

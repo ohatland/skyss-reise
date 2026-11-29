@@ -40,8 +40,8 @@ describe('toExpected', () => {
     const expected = toExpected([call(HOME, '07:00:00', '07:03:00', '07:03:10'), call('a', '07:10:00', '07:14:00')], midnight);
     expect(expected).toEqual({
       calls: [
-        { stop: HOME, aimed: at('07:00'), expected: at('07:03'), platform: null },
-        { stop: 'a', aimed: at('07:10'), expected: at('07:14'), platform: null },
+        { stop: HOME, aimed: at('07:00'), expected: at('07:03'), platform: null, sign: null },
+        { stop: 'a', aimed: at('07:10'), expected: at('07:14'), platform: null, sign: null },
       ],
       started: true,
       cancelled: false,
@@ -132,5 +132,23 @@ describe('toTripCard', () => {
     // At b at 07:20:30, the 23E leaves at 07:22: a minute and a half, nothing taken off for walking.
     expect(rides[1].transfer).toMatchObject({ marginSeconds: 90, status: 'tight', walkSeconds: 0, walkCounted: false });
     expect(rides[1].marking).toEqual({ kind: 'scheduled' });
+  });
+});
+
+describe('where a vehicle is headed', () => {
+  const signed = (id: string, clock: string, frontText: string | null) => ({ ...call(id, clock, clock), destinationDisplay: { frontText } });
+
+  it('is what its sign says where it is boarded, once the forecast is looked up, and its last stop until then', () => {
+    expect(cards(base)[0].rides[0].destination).toBe('b');
+    // The sign changes on the way, and the last stop has none: it keeps that of the stop before it.
+    const expected = toExpected([signed(HOME, '07:00:00', 'Lægdene - Montana'), signed('a', '07:10:00', 'Montana'), signed('b', '07:20:00', null)], midnight);
+    const looked = withRealtime(base, new Map([['journey:410', expected]]));
+    expect(looked.trips[0].signs).toEqual(['Lægdene - Montana', 'Montana', 'Montana']);
+    expect(cards(looked)[0].rides[0].destination).toBe('Lægdene - Montana');
+  });
+
+  it('is the last stop for a vehicle whose forecast has no sign', () => {
+    const looked = withRealtime(base, new Map([['journey:410', toExpected([call(HOME, '07:00:00', '07:00:00')], midnight)]]));
+    expect(cards(looked)[0].rides[0].destination).toBe('b');
   });
 });

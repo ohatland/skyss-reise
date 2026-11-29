@@ -1,11 +1,12 @@
 import { JUST_LEFT_SECONDS } from '@/core/front-page';
-import { PLAN_MIN_MARGIN_SECONDS } from '@/core/transfer';
+import { MISSED_GRACE_SECONDS, PLAN_MIN_MARGIN_SECONDS } from '@/core/transfer';
 import { BOARDING_AHEAD_SECONDS, type BoardingChoice, type BoardingStop } from '@/core/boarding';
 import { transferKey, transfersOf, transfersThatMayBeCaught, type TransferMemory } from '@/network/transfers';
 import { beats, cardsBestFirst, hideBeaten, holdsWithMargin, rankTrips, type RideRow, type TripCard } from '@/core/trips';
 import type { TripEnds } from '@/model/types';
 import { toTripCard } from '@/network/cards';
 import { boardingPoints, earliestWith, momentAt, rideOf, secondsInto, type BoardingPoint, type FoundRide, type NextBusCard, type SearchIndex } from '@/network/search';
+import { runKey } from '@/network/timetable';
 import type { Access } from '@/network/types';
 
 /** How far ahead a vehicle may leave to get a card on the front page. */
@@ -18,6 +19,15 @@ export const CARDS_AHEAD_SECONDS = 60 * 60;
  */
 export const LATE_LOOKUP_SECONDS = 10 * 60;
 export const LATE_LOOKUPS = 20;
+
+/**
+ * A card is not shown when its trip lasts more than this many times the
+ * fastest trip there is now, and at least this much longer: at night the
+ * search finds ways with hours of waiting. The traveller chose the two on
+ * 29 November 2026. The first card is shown whatever it lasts.
+ */
+export const TOO_LONG_FACTOR = 2;
+export const TOO_LONG_SECONDS = 30 * 60;
 
 /** One run of a vehicle: the journey and its service date. */
 export interface VehicleRef {
@@ -55,6 +65,12 @@ export interface FrontPageInput {
   memory: FrontMemory | null;
   /** True for the picker: the forecast is then worth having for every vehicle that can be boarded. */
   lookUpBoarding?: boolean;
+  /**
+   * True when the walks of `origin` are from where the phone is, and not from
+   * the address. A card whose walk is longer than the time there is, is then
+   * one the traveller does not catch, and stands below those they do.
+   */
+  fromPosition?: boolean;
 }
 
 export interface FrontPage {
@@ -88,12 +104,16 @@ const ms = (time: string) => new Date(time).getTime();
  *   change of it has turned tight or is forecast as missed: in red until it
  *   is missed by more than three minutes. It is then given up, and not taken
  *   again until the forecast says it is caught. A change first seen as missed
- *   is not shown.
+ *   is shown, in red, when it is missed by no more than a minute.
  * - The best card is on top: there first among those with a minute on every
  *   change. A card another card beats is kept for "show more".
- * - A card stays until its vehicle has left, marked late once the traveller
- *   should have set out. A vehicle that left within five minutes has a card
- *   of its own, for a traveller who is on it.
+ * - A card stays until its vehicle has left the stop the card boards it at,
+ *   marked late once the traveller should have set out. A vehicle that left
+ *   within five minutes has a card of its own, for a traveller who is on it.
+ * - With the walks counted from where the phone is, a card the traveller does
+ *   not catch on foot stands below those they do.
+ * - A card whose trip lasts more than twice the fastest one, and half an hour
+ *   more, is not shown. Its vehicle can still be picked in the picker.
  */
 export function planFrontPage(input: FrontPageInput): FrontPage {
   const { ends: places, index, now } = input;
@@ -126,7 +146,7 @@ export function planFrontPage(input: FrontPageInput): FrontPage {
       .every(Boolean);
 
   /** A way named by its vehicles and stops, with the times as they are now. Null when it can no longer be made. */
-  const retimed = (refs: RideRef[]): Way | null => {
+  const retimed = (refs: RideRef[], boardedAt: number): Way | null => {
     const rides: FoundRide[] = [];
     let at: { stop: number; arrives: number } | null = null;
     let walkBefore = 0;
@@ -138,9 +158,9 @@ export function planFrontPage(input: FrontPageInput): FrontPage {
       const off = on < 0 ? -1 : trips[t].stops.indexOf(to, on + 1);
       if (off < 0) return null;
       if (at === null) {
-        // The first vehicle must be within reach of the address, and not have left.
+        // The first vehicle must be boarded where the card boards it now, and not have left.
         const walk = starts.get(from);
-        if (walk === undefined || trips[t].times[on] < nowSeconds) return null;
+        if (walk === undefined || on !== boardedAt || trips[t].times[on] < nowSeconds) return null;
         walkBefore = walk;
         rides.push(rideOf(index, t, on, off, null));
       } else {
@@ -177,8 +197,7 @@ export function planFrontPage(input: FrontPageInput): FrontPage {
   // the journey that reports is the one, and the other is asked about with it, since either may be the one.
   const runs = new Map<string, BoardingPoint[]>();
   for (const point of boardingPoints(index, input.origin, nowSeconds, CARDS_AHEAD_SECONDS, LATE_LOOKUP_SECONDS)) {
-    const trip = trips[point.trip];
-    const run = `${trip.line}|${trip.stops.join(',')}|${(trip.aimed ?? trip.times).join(',')}`;
+    const run = runKey(trips[point.trip]);
     const same = runs.get(run);
     if (same) same.push(point);
     else runs.set(run, [point]);
@@ -200,7 +219,10 @@ export function planFrontPage(input: FrontPageInput): FrontPage {
     const strict = search(PLAN_MIN_MARGIN_SECONDS);
     let caught: Way | null | undefined;
     const everyChangeCaught = () => (caught === undefined ? (caught = search(0)) : caught);
-    const found = strict ?? everyChangeCaught();
+    // Failing a way with the minute, one with a change missed by no more than a minute is shown, in red, where the
+    // rule takes the change: it may yet be caught. It is the way that is there first, as the old engine had it.
+    const graced = strict ? null : search(-MISSED_GRACE_SECONDS);
+    const found = strict ?? (graced && taken(graced) ? graced : everyChangeCaught());
 
     // One that has left is a card for going on board: the way on is worked out there.
     if (point.leftSecondsAgo > 0) {
@@ -209,7 +231,7 @@ export function planFrontPage(input: FrontPageInput): FrontPage {
     }
 
     const remembered = input.memory?.ways[keyOf(vehicle)];
-    const before = remembered ? retimed(remembered) : null;
+    const before = remembered ? retimed(remembered, point.position) : null;
     const kept = before && (!found || before.arrival < found.arrival) ? before : null;
     const shown = kept && taken(kept) ? kept : found;
     if (shown) {
@@ -221,19 +243,35 @@ export function planFrontPage(input: FrontPageInput): FrontPage {
     if (remember) ways[keyOf(vehicle)] = remember.rides.map((ride) => ({ journeyId: ride.journeyId, date: ride.date, from: ride.from.id, to: ride.to.id }));
   }
 
-  const cards = cardsBestFirst(rankTrips(regular));
+  // With the walks counted from where the phone is, a card whose walk is longer than the time there is, is one the
+  // traveller does not catch. It is shown all the same, below the cards they do catch.
+  const ranked = rankTrips(regular);
+  const missedOnFoot = (card: { late: boolean }) => input.fromPosition === true && card.late;
+  const every = [...cardsBestFirst(ranked.filter((card) => !missedOnFoot(card))), ...cardsBestFirst(ranked.filter(missedOnFoot))];
+
+  // A trip that lasts far longer than the fastest one there is now, is not shown. The first card always is.
+  const nowMs = now.getTime();
+  const lasts = (card: TripCard) => (ms(card.arrival) - Math.max(nowMs, ms(card.leaveAt ?? card.departure.expected))) / 1000;
+  const fastest = Math.min(...(every.length ? every : justLeft).map(lasts));
+  const tooLong = (card: TripCard) => lasts(card) > TOO_LONG_FACTOR * fastest && lasts(card) >= fastest + TOO_LONG_SECONDS;
+  const cards = every.filter((card, i) => i === 0 || !tooLong(card));
+  const leftNow = justLeft.filter((card, i) => (every.length === 0 && i === 0) || !tooLong(card));
+  const setAside = [...every, ...justLeft].filter((card) => !cards.includes(card) && !leftNow.includes(card));
+
   const best = cards[0] && holdsWithMargin(cards[0]) ? cards[0] : undefined;
+  // A card the traveller does not catch starts before now, and so before every card they do catch: it beats none of them.
   const { shown, hidden } = hideBeaten(cards, best);
 
   // A vehicle that has just left stands where its card stood: shown unless another card beats it. It beats none itself.
-  justLeft.sort((a, b) => ms(b.departure.expected) - ms(a.departure.expected));
-  const others = [...cards, ...justLeft];
-  const beaten = new Set(justLeft.filter((card) => others.some((other) => other !== card && beats(other, card))));
-  const left = justLeft.filter((card) => !beaten.has(card));
+  leftNow.sort((a, b) => ms(b.departure.expected) - ms(a.departure.expected));
+  const others = [...cards, ...leftNow];
+  const beaten = new Set(leftNow.filter((card) => others.some((other) => other !== card && beats(other, card))));
+  const left = leftNow.filter((card) => !beaten.has(card));
   const everyHidden = [...hidden, ...beaten];
 
   const vehiclesOf = (card: TripCard): VehicleRef[] => rideRows(card).map((row) => ({ journeyId: row.serviceJourneyId, date: row.date }));
-  const boarding = boardingOf([...shown, ...left, ...everyHidden], now);
+  // A vehicle whose card is not shown can still be boarded, and picked.
+  const boarding = boardingOf([...shown, ...left, ...everyHidden, ...setAside], now);
   const lookUp = [
     ...[...shown, ...left].flatMap((card) => [...vehiclesOf(card), ...(twins.get(card.cardKey) ?? [])]),
     ...late
@@ -249,7 +287,7 @@ export function planFrontPage(input: FrontPageInput): FrontPage {
     hidden: everyHidden,
     left,
     boarding,
-    memory: { seen: [...new Set(cards.flatMap(transfersOf))], removed: transfers.removed(), ways },
+    memory: { seen: [...new Set(every.flatMap(transfersOf))], removed: transfers.removed(), ways },
     lookUp: lookUp.filter((vehicle) => !asked.has(keyOf(vehicle)) && asked.add(keyOf(vehicle))),
   };
 }

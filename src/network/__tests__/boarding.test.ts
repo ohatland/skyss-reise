@@ -58,6 +58,21 @@ describe('boardingInNetwork', () => {
     ]);
   });
 
+  it('lists a departure Entur has twice once, as the journey that reports', () => {
+    const silent = run('silent', '410', 'mohlenpris', '16:05');
+    const reports = run('reports', '410', 'mohlenpris', '16:07', { aimed: [sec('16:05'), sec('16:35')], started: true });
+    const found = boardingInNetwork(indexTimetable({ date: DAY, stops: stops.map((one) => one.id), trips: [silent, reports] }, stops, 300), 'mohlenpris', new Date(at('16:00')));
+    expect(found.flatMap((one) => one.choices.map((choice) => choice.serviceJourneyId))).toEqual(['reports']);
+    // Before either reports, it is the first of them.
+    expect(listed([silent, run('twin', '410', 'mohlenpris', '16:05')], '16:00')).toEqual(['Møhlenpris: 410']);
+  });
+
+  it('says where the vehicle is headed as its sign does, where the forecast has been looked up', () => {
+    const signed = run('a', '12', 'mohlenpris', '16:05', { signs: ['Lægdene - Montana', null] });
+    const [{ choices }] = boardingInNetwork(indexTimetable({ date: DAY, stops: stops.map((one) => one.id), trips: [signed] }, stops, 300), 'mohlenpris', new Date(at('16:00')));
+    expect(choices[0].destination).toBe('Lægdene - Montana');
+  });
+
   it('lists nothing for a stop that is not in the network', () => {
     expect(listed([run('a', '410', 'mohlenpris', '16:05')], '16:00', 'elsewhere')).toEqual([]);
   });

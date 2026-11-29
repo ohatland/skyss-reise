@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useActive } from '@/hooks/use-active';
 import { mayReadPosition, readPosition } from '@/location/position';
+import { isAborted } from '@/entur/client';
 import { log } from '@/logging/logger';
 import { HERE } from '@/model/places';
 import type { Place, TripEnds } from '@/model/types';
@@ -108,7 +109,7 @@ export function useOneOff(shown: boolean): OneOff {
         await saveOneOff(found);
         setRecent(await rememberPlaces(places));
       } catch (error) {
-        if (signal.aborted) return;
+        if (isAborted(error, signal)) return;
         log.error(error, { where: 'useOneOff' });
         log.event('one_off_searched', { ok: false, built: true, positionMs, ms: Date.now() - started });
         setFailed('building');

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { REFRESH_INTERVAL_MS } from '@/config';
 import { useActive } from '@/hooks/use-active';
+import { isAborted } from '@/entur/client';
+import { positionForWalk } from '@/location/position';
 import { log } from '@/logging/logger';
 import type { TripId } from '@/model/types';
 import type { FrontMemory } from '@/network/front';
@@ -78,18 +80,20 @@ export function useNetworkPlan(tripType: TripId, options: { boarding?: boolean; 
     };
 
     (async () => {
+      // Read while the network is, so that the cards do not wait for it. Used for the walk to the first stop only.
+      const locating = positionForWalk();
       const network = given ?? (await loadNetworkFor(tripType));
       if (!network) {
         update({ plan: null, network: null, noNetwork: true, failed: false });
         return;
       }
-      const plan = await planInNetwork(network, tripType, new Date(), { entur: { signal: current.signal }, memory: memory.current[key], boarding });
+      const plan = await planInNetwork(network, tripType, new Date(), { entur: { signal: current.signal }, memory: memory.current[key], boarding, position: await locating });
       if (current.signal.aborted) return;
       memory.current[key] = plan.memory;
       latest[tripType] = { key: tripKey(tripType, network), plan };
       update({ plan, network, noNetwork: false, failed: false });
     })().catch((error: unknown) => {
-      if (current.signal.aborted) return;
+      if (isAborted(error, current.signal)) return;
       log.error(error, { where: 'useNetworkPlan', tripType });
       update({ failed: true });
     });

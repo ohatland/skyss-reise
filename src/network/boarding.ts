@@ -3,7 +3,8 @@ import { BOARDING_AHEAD_SECONDS, type BoardingChoice, type BoardingStop } from '
 import type { EnturQueryOptions } from '@/entur/client';
 import { timetableFor } from '@/network/plan';
 import { fetchExpected, withRealtime, type Expected } from '@/network/realtime';
-import { indexTimetable, momentAt, secondsInto, type SearchIndex } from '@/network/search';
+import { headingOf, indexTimetable, momentAt, secondsInto, type SearchIndex } from '@/network/search';
+import { oneOfEachRun, runKey } from '@/network/timetable';
 import type { Network } from '@/network/types';
 
 /** How long ago a vehicle may have left the stop and still be listed, as one the traveller may be on. */
@@ -32,7 +33,10 @@ export function boardingInNetwork(index: SearchIndex, stopId: string, now: Date,
     const { name } = index.stops[stop];
     if (!byName.has(name)) byName.set(name, { stop: { id: index.stops[stop].id, name }, choices: [] });
   }
-  for (const trip of trips) {
+  // The same departure listed twice by Entur is one vehicle, and one row.
+  const standsFor = oneOfEachRun(trips);
+  for (const [t, trip] of trips.entries()) {
+    if (standsFor[t] !== t) continue;
     for (let position = 0; position < trip.stops.length - 1; position++) {
       if (!near.has(trip.stops[position])) continue;
       const leaves = trip.times[position];
@@ -43,9 +47,9 @@ export function boardingInNetwork(index: SearchIndex, stopId: string, now: Date,
       listed.add(key);
       const choice: BoardingChoice = {
         serviceJourneyId: trip.journeyId,
-        date,
+        date: trip.date ?? date,
         line: trip.line,
-        destination: index.stops[trip.stops[trip.stops.length - 1]].name,
+        destination: headingOf(index, trip, position),
         stop: { id: at.id, name: at.name },
         platform: trip.platforms?.[position] ?? null,
         aimed: momentAt(date, (trip.aimed ?? trip.times)[position]),
@@ -76,7 +80,10 @@ export async function fetchBoardingInNetwork(
 ): Promise<BoardingStop[]> {
   const base = await timetableFor(network, date, entur);
   const scheduled = boardingInNetwork(indexTimetable(base, network.stops, network.limits.transferWalkMetres), stopId, now, LATE_SECONDS);
-  const ids = [...new Set(scheduled.flatMap((stop) => stop.choices.map((choice) => choice.serviceJourneyId)))];
+  // Of a departure Entur lists twice, either journey may be the one that reports: both are asked about.
+  const listed = new Set(scheduled.flatMap((stop) => stop.choices.map((choice) => choice.serviceJourneyId)));
+  const runs = new Set(base.trips.filter((trip) => listed.has(trip.journeyId)).map(runKey));
+  const ids = [...new Set(base.trips.filter((trip) => runs.has(runKey(trip))).map((trip) => trip.journeyId))];
   const midnight = new Date(osloIso(date, '00:00')).getTime();
   const expected: Map<string, Expected> = ids.length ? await fetchExpected(ids, date, midnight, entur) : new Map();
   return boardingInNetwork(indexTimetable(withRealtime(base, expected), network.stops, network.limits.transferWalkMetres), stopId, now);

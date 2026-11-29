@@ -24,19 +24,33 @@ export function publicStopName(stop: StopRef | null | undefined): string | null 
   return stop && !stop.id.startsWith('place:') ? stop.name : null;
 }
 
+/** The id of "Min posisjon" as a card names it, see `placeRef`. */
+const HERE_ID = 'place:here';
+
 /**
  * One card as the screen showed it: vehicles, stops and times, never the
- * traveller's own places. Of a one-off trip, what tells where it goes is left
- * out too: the stops, the headings, the journeys, and the walks, which tell
- * how far the traveller is from a stop.
+ * traveller's own places. Where the card starts at the traveller's position,
+ * the walk from it and when to set out are left out: with the stop, they would
+ * tell how far from it the traveller is.
+ *
+ * Of a one-off trip, only the transfer times are sent: the traveller chose on
+ * 29 November 2026 that such a mark tells that it was made, its text, and the
+ * margins. A line and a time of day together can be looked up in the
+ * timetable, and tell which stop it was.
  */
 export function cardSnapshot(card: PlannedTrip | TripCard, best: boolean, tripType?: TripId): LogValue {
-  const hidden = tripType === 'oneOff';
   const trip = card;
+  if (tripType === 'oneOff') {
+    return {
+      best,
+      margins: trip.rows.flatMap((row) => (row.kind === 'ride' && row.transfer ? [{ seconds: row.transfer.marginSeconds, status: row.transfer.status }] : [])),
+    };
+  }
+  const fromHere = trip.from.id === HERE_ID;
   return {
     best,
     left: trip.left,
-    leaveAt: hidden ? null : trip.leaveAt,
+    leaveAt: fromHere ? null : trip.leaveAt,
     departure: trip.departure.expected,
     departureAimed: trip.departure.aimed,
     departureMarking: trip.departureMarking.kind,
@@ -49,11 +63,11 @@ export function cardSnapshot(card: PlannedTrip | TripCard, best: boolean, tripTy
             {
               line: row.line,
               mode: row.mode,
-              destination: hidden ? null : row.destination,
-              from: hidden ? null : publicStopName(row.from),
-              fromPlatform: hidden ? null : row.fromPlatform,
-              to: hidden ? null : publicStopName(row.to),
-              toPlatform: hidden ? null : row.toPlatform,
+              destination: row.destination,
+              from: publicStopName(row.from),
+              fromPlatform: row.fromPlatform,
+              to: publicStopName(row.to),
+              toPlatform: row.toPlatform,
               departure: row.departure.expected,
               departureAimed: row.departure.aimed,
               arrival: row.arrival.expected,
@@ -64,7 +78,7 @@ export function cardSnapshot(card: PlannedTrip | TripCard, best: boolean, tripTy
           ]
         : [],
     ),
-    walkSeconds: hidden ? null : trip.rows.flatMap((row) => (row.kind === 'walk' ? [row.seconds] : [])),
+    walkSeconds: trip.rows.flatMap((row) => (row.kind === 'walk' && !(fromHere && row.position === 'start') ? [row.seconds] : [])),
   };
 }
 
@@ -77,10 +91,14 @@ export interface FrontPageView {
   showHidden: boolean;
 }
 
-/** What the front page shows at this moment. */
+/** What the front page shows at this moment. Of a one-off trip: that it is one, and the transfer times of its cards. */
 export function frontPageSnapshot(view: FrontPageView): LogProperties {
   const shown = view.plan?.trips ?? [];
   const hidden = view.plan?.hidden ?? [];
+  const cardList = [...shown, ...(view.plan?.left ?? []), ...(view.showHidden ? hidden : [])].map((card, index) =>
+    cardSnapshot(card, index === 0 && shown.length > 0, view.tripType),
+  );
+  if (view.tripType === 'oneOff') return { screen: 'before_departure' satisfies MarkScreen, tripType: view.tripType, engine: 'network', cardList };
   return {
     screen: 'before_departure' satisfies MarkScreen,
     tripType: view.tripType,
@@ -92,19 +110,18 @@ export function frontPageSnapshot(view: FrontPageView): LogProperties {
     showHidden: view.showHidden,
     hiddenCards: hidden.length,
     justLeft: view.plan?.left?.length ?? 0,
-    cardList: [...shown, ...(view.plan?.left ?? []), ...(view.showHidden ? hidden : [])].map((card, index) =>
-      cardSnapshot(card, index === 0 && shown.length > 0, view.tripType),
-    ),
+    cardList,
   };
 }
 
-/** What the on-board screen shows at this moment. */
+/** What the on-board screen shows at this moment. Of a one-off trip: that it is one, and the transfer times of its cards. */
 export function onBoardSnapshot(state: OnBoardState, showHidden: boolean): LogProperties {
   const { session, plan, question } = state;
   const vehicle = plan?.vehicle ?? null;
-  // Where a one-off trip goes is not logged.
-  const oneOff = session.tripType === 'oneOff';
   const cards = plan ? [...plan.trips, ...(showHidden ? plan.hidden : [])] : [];
+  const cardList = cards.map((card) => cardSnapshot(card, card === plan?.activePlan, session.tripType));
+  // Where a one-off trip goes is not logged, and neither is what could tell: the line, the journey, the times.
+  if (session.tripType === 'oneOff') return { screen: 'on_board' satisfies MarkScreen, tripType: session.tripType, cardList };
   return {
     screen: 'on_board' satisfies MarkScreen,
     tripType: session.tripType,
@@ -115,20 +132,20 @@ export function onBoardSnapshot(state: OnBoardState, showHidden: boolean): LogPr
     hiddenCards: plan?.hidden.length ?? 0,
     session: {
       line: vehicle?.line ?? state.boarded.line,
-      destination: oneOff ? null : (vehicle?.destination ?? state.boarded.destination),
-      serviceJourneyId: oneOff ? null : session.following.serviceJourneyId,
+      destination: vehicle?.destination ?? state.boarded.destination,
+      serviceJourneyId: session.following.serviceJourneyId,
       date: session.following.date,
-      boardedAt: vehicle?.boarding && !oneOff ? publicStopName(vehicle.boarding.stop) : null,
-      gotOffAt: vehicle?.gotOff && !oneOff ? publicStopName(vehicle.gotOff.stop) : null,
+      boardedAt: vehicle?.boarding ? publicStopName(vehicle.boarding.stop) : null,
+      gotOffAt: vehicle?.gotOff ? publicStopName(vehicle.gotOff.stop) : null,
       gotOff: Boolean(session.following.gotOffAt),
       started: vehicle?.started ?? null,
       live: vehicle?.live ?? null,
       answers: session.answers.length,
-      question: question ? { kind: question.kind, stop: question.kind === 'gotOff' && !oneOff ? publicStopName(question.stop) : null } : null,
+      question: question ? { kind: question.kind, stop: question.kind === 'gotOff' ? publicStopName(question.stop) : null } : null,
       planHolds: plan?.planHolds ?? null,
       planReason: plan?.planReason ?? null,
     },
-    cardList: cards.map((card) => cardSnapshot(card, card === plan?.activePlan, session.tripType)),
+    cardList,
   };
 }
 

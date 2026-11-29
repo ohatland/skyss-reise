@@ -125,10 +125,12 @@ Bygget på grenen `forside-pa-rutenettet`. Forsiden henter kortene fra søket i 
 ### Mine valg, ikke brukerens ord
 
 - **Kortet viser veien med minst ett minutt på hvert bytte** når det finnes en, også når en knappere vei er tidligere fremme. Det følger tolkningen over («Innen ett kort går en reise med minst ett minutt på alle bytter foran en uten»). Finnes ingen slik vei, viser kortet veien der alle bytter rekkes.
-- **Et bytte som første gang sees som tapt, vises ikke.** Regelen om ett minutt for bytter som ikke har vært vist, har dermed ingen virkning på nettet: søket tar bare bytter prognosen sier rekkes. Slik er det også om bord på nettet. Dagens motor ville vist et slikt kort i rødt.
+- **Et bytte som første gang sees som tapt med inntil 1:00, vises i rødt** når ingen vei har ett minutt på hvert bytte. Rettet 29. november 2026; før tok søket bare bytter prognosen sa ble rukket. Om bord gjelder det byttene etter det første.
 - **«Rekker du den ikke»** regnes fra veien søket finner med samme første buss uten det tapte byttet.
 - **En buss som har passert, står blant kortene bare når ingen annen slår den.** Ellers ligger den bak «Vis flere», også der med «passert». Med de lagrede alternativene var det få slike busser og alle ble vist; i nettet er hver buss fra hver holdeplass innen rekkevidde et kort.
-- **En buss er passert når den har gått fra den siste holdeplassen innen rekkevidde** av adressen. Fra jobb er det alle holdeplasser innen 2 km, så en buss som har gått fra den nærmeste, står som kort fra den neste til den er forbi alle.
+- **En buss er passert når den har gått fra holdeplassen kortet starter på:** den som lar brukeren gå senest, blant alle innen rekkevidde. Rettet 29. november 2026; før sto bussen som kort fra neste holdeplass til den var forbi alle innen 2 km.
+- **Gangen regnes fra telefonens posisjon** når den er kjent og brukeren er der reisen starter, og et kort man ikke rekker til fots, står under dem man rekker. Se [plan.md](../plan.md), «Kjente svakheter rettet».
+- **Et kort vises ikke** når reisen varer mer enn dobbelt så lenge som den raskeste nå og minst 30 minutter mer (brukerens valg 29. november 2026). Det første kortet vises alltid.
 - **Sanntid** hentes for bussene i kortene som vises, og for inntil 20 busser som etter rutetiden gikk de siste ti minuttene. En forsinket buss som ikke har gått, står da som vanlig kort og ikke som passert. Kortene bak «Vis flere» står på rutetiden.
 - **Etter midnatt** søkes det også i rutetidene for døgnet før (til klokken 05), og fra klokken 21 i dem for døgnet etter.
 - **Samme avgang to ganger hos Entur** er ett kort, med turen som melder sanntid.

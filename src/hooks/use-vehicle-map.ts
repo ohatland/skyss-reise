@@ -4,6 +4,7 @@ import { MAP_REFRESH_INTERVAL_MS } from '@/config';
 import { fetchVehiclePositions, type StopLocation, type VehiclePosition } from '@/entur/vehicles';
 import { useActive } from '@/hooks/use-active';
 import { latestNetworkPlan } from '@/hooks/use-network-plan';
+import { isAborted } from '@/entur/client';
 import { log } from '@/logging/logger';
 import type { TripId } from '@/model/types';
 import { linesAndStopsOf } from '@/network/cards';
@@ -79,7 +80,7 @@ export function useVehicleMap(tripType: TripId, everyBus = false): VehicleMapSta
       setState({ vehicles, stops: found.stops, noNetwork: false, noLines: false, failed: false, at: new Date().toISOString() });
       log.event('map_refreshed', { vehicles: vehicles.length, lines: found.lines.length });
     })().catch((error: unknown) => {
-      if (current.signal.aborted) return;
+      if (isAborted(error, current.signal)) return;
       log.error(error, { where: 'useVehicleMap' });
       setState((before) => ({ ...before, failed: true }));
     });

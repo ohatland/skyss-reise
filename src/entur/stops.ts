@@ -1,4 +1,5 @@
 import { ENTUR_CLIENT_NAME } from '@/config';
+import { isAborted } from '@/entur/client';
 import { log } from '@/logging/logger';
 import { metresBetween } from '@/network/geometry';
 import type { Place } from '@/model/types';
@@ -64,8 +65,7 @@ async function askGeocoder(operation: string, text: string, params: Record<strin
     log.event('entur_call', { operation, ms: Date.now() - started, ok: true });
     return answer;
   } catch (error) {
-    const aborted = error instanceof Error && error.name === 'AbortError';
-    if (!aborted) {
+    if (!isAborted(error, options.signal)) {
       log.event('entur_call', { operation, ms: Date.now() - started, ok: false });
       log.error(error, { operation });
     }

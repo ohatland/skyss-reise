@@ -46,10 +46,9 @@ Tiden på telefonen er ikke målt. Den logges som `one_off_searched`.
 - **En holdeplass er alle stoppestedene med samme navn** innen 500 m. Enturs stedsøk gir for eksempel Bergen busstasjon som ett sted ingen linje stopper på; linjene stopper på delene. En holdeplass ingen av linjene stopper på, regnes som en adresse.
 - **Forslagene** er inntil åtte, bare i Vestland. Butikker, bydeler og grupper av holdeplasser er utelatt. «Sist brukt» har inntil fem steder.
 - **Reisen om bord beholder sitt eget nett.** Et nytt søk mens en engangsreise er i gang, endrer ikke turen.
-- **Merket fra en engangsreise** har linjer og tider, men ikke holdeplasser, retning, plattformer, turens id eller gangtider. *Linje og klokkeslett sammen kan likevel slås opp i rutetidene og fortelle hvilken holdeplass det var.*
+- **Merket fra en engangsreise** sender bare at det ble laget, teksten og overgangstidene. Avgjort av brukeren 29. november 2026; før hadde det linjer og tider, som sammen kan slås opp i rutetidene.
 - **Loggen ellers** får `one_off_searched` (om det gikk, om nettet ble bygget, om det fantes en vei, og tidsbruk) og de vanlige hendelsene for oppdateringer, uten linjen brukeren er på.
 
 ## Ikke avgjort
 
 - Hvor lang tid byggingen tar på telefonen.
-- Om merker fra en engangsreise også skal være uten linjer og tider, se over.
