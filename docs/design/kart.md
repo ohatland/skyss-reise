@@ -77,6 +77,8 @@ Ikke sett på telefon. I nettleseren viste listen fire busser på 50E og 400 nat
 
 - **Kartet hopper ikke.** Raden om bussen som er trykket på, lå under kartet og tok plass fra det. Den ligger nå oppå kartet, nederst, så kartet har samme størrelse hele tiden.
 - **Merkelappen kuttes ikke.** Merkelappen henger utenfor markørens ramme på iPhone, og fikk der ingen bredde å skrive på. Bredden regnes nå fra teksten (`labelWidth`).
-- **«Mine linjer» og «Alle busser».** To valg over kartet. «Mine linjer» er som før: linjene og holdeplassene i kortene på forsiden. «Alle busser» viser alle Skyss-busser som har meldt posisjon de siste to minuttene, og alle holdeplassene i rutenettet. Bybanen og båtene melder ikke posisjon.
+- **«Mine linjer» og «Alle busser».** To valg over kartet. «Mine linjer» er som før: linjene og holdeplassene i kortene på forsiden. «Alle busser» viser alle Skyss-busser som har meldt posisjon de siste to minuttene, uten holdeplasser. Bybanen og båtene melder ikke posisjon.
 
 Ikke prøvd på telefon da det ble skrevet.
+
+Samme dag, ønsket av brukeren: «for alle busser i kartet, ikke vis bussstoppene, det blir bare støy». Holdeplassene vises derfor bare under «Mine linjer».

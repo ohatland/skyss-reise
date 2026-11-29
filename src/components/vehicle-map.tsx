@@ -11,7 +11,10 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export interface VehicleMapProps {
   vehicles: VehiclePosition[];
+  /** The stops, which also decide where the map opens. */
   stops: StopLocation[];
+  /** False to leave the dots of the stops out, as among every bus, where they are only noise. */
+  showStops?: boolean;
   selectedId: string | null;
   onSelect: (vehicleId: string | null) => void;
 }
@@ -28,7 +31,7 @@ const FILL: Record<MarginStatus, string> = {
 };
 
 /** The map: the stops as small dots, each bus as a disc with a label for its line and delay, and the traveller. */
-export function VehicleMap({ vehicles, stops, selectedId, onSelect }: VehicleMapProps) {
+export function VehicleMap({ vehicles, stops, showStops = true, selectedId, onSelect }: VehicleMapProps) {
   const scheme = useColorScheme();
   const [permission, request] = useForegroundPermissions();
 
@@ -48,7 +51,7 @@ export function VehicleMap({ vehicles, stops, selectedId, onSelect }: VehicleMap
       showsUserLocation={permission?.granted ?? false}
       userInterfaceStyle={scheme === 'dark' ? 'dark' : 'light'}
       onPress={() => onSelect(null)}>
-      {stops.map((stop) => (
+      {(showStops ? stops : []).map((stop) => (
         <Marker
           key={stop.id}
           coordinate={stop}

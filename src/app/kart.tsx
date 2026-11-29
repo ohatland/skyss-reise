@@ -75,7 +75,7 @@ export default function MapScreen() {
       )}
 
       <View style={web ? undefined : styles.map}>
-        <VehicleMap vehicles={shown} stops={stops} selectedId={selectedId} onSelect={setSelectedId} />
+        <VehicleMap vehicles={shown} stops={stops} showStops={!everyBus} selectedId={selectedId} onSelect={setSelectedId} />
         {/* The bus that is pressed, laid over the map: the map keeps its size, so it does not move when the row comes and goes. */}
         {!web && selected && (
           <View style={styles.sheet} pointerEvents="none">
