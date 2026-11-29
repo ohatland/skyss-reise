@@ -5,10 +5,12 @@ import type { RideRow, TripCard, TripRow } from '@/engine/trips';
 import { TRIP_TYPES } from '@/model/places';
 import { placeRef, type TripTypeId } from '@/model/types';
 import { momentAt, type FoundRide, type NextBusCard } from '@/network/search';
+import type { NetworkStop } from '@/network/types';
 
 /**
  * A card from the search in the network in the shape the app's cards have,
- * so that the same card is drawn whichever engine made it. The platform is
+ * so that the same card is drawn whichever engine made it. `date` is the date
+ * the times of the card count from; each vehicle has its own service date. The platform is
  * there for a vehicle whose forecast has been looked up. Entur's walking times
  * at a change are not known to the network, and are left out.
  */
@@ -27,7 +29,7 @@ export function toTripCard(card: NextBusCard, tripType: TripTypeId, date: string
       mode: ride.mode,
       destination: ride.destination,
       serviceJourneyId: ride.journeyId,
-      date,
+      date: ride.date,
       from: stopRef(ride.from),
       fromPlatform: ride.fromPlatform,
       to: stopRef(ride.to),
@@ -70,16 +72,16 @@ export function toTripCard(card: NextBusCard, tripType: TripTypeId, date: string
   const scheduledStart = first.aimedDeparts - card.walkSecondsBefore;
   const scheduledEnd = last.aimedArrives + card.walkSecondsAfter;
   return {
-    id: card.rides.map((ride) => `${ride.journeyId}@${date}:${ride.from.id}>${ride.to.id}`).join('|'),
+    id: card.rides.map((ride) => `${ride.journeyId}@${ride.date}:${ride.from.id}>${ride.to.id}`).join('|'),
     // One card per vehicle to board next.
-    cardKey: `${first.journeyId}@${date}`,
+    cardKey: `${first.journeyId}@${first.date}`,
     rows,
     from: card.walkSecondsBefore > 0 ? from : stopRef(first.from),
     to: card.walkSecondsAfter > 0 ? to : stopRef(last.to),
     leaveAt: card.walkSecondsBefore > 0 ? at(card.leaveAt) : null,
     // Once the traveller should have set out, the card tells when the vehicle leaves and not when to go.
-    late: card.leaveAt < nowSeconds,
-    left: false,
+    late: !card.left && card.leaveAt < nowSeconds,
+    left: card.left === true,
     departure: firstRow.departure,
     departureMarking: firstRow.marking,
     arrival: at(card.arrival),
@@ -89,4 +91,20 @@ export function toTripCard(card: NextBusCard, tripType: TripTypeId, date: string
     typicalArrivalDelay: null,
     alternatives: [],
   };
+}
+
+/**
+ * The lines the cards ride, and the stops where their vehicles are boarded
+ * and left, with where each stop is. What the map shows.
+ */
+export function linesAndStopsOf(cards: TripCard[], stops: NetworkStop[]): { lines: string[]; stops: NetworkStop[] } {
+  const lines = new Set<string>();
+  const used = new Set<string>();
+  for (const row of cards.flatMap((card) => card.rows)) {
+    if (row.kind !== 'ride') continue;
+    lines.add(row.line);
+    used.add(row.from.id);
+    used.add(row.to.id);
+  }
+  return { lines: [...lines], stops: stops.filter((stop) => used.has(stop.id)) };
 }

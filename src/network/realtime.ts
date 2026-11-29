@@ -38,6 +38,14 @@ export function toExpected(calls: CallResponse[], midnight: number): Expected {
   };
 }
 
+/**
+ * What a vehicle's forecast is kept under: the journey id for a run of the
+ * timetable's own date, and with the service date for one joined in from
+ * another day, since the same journey runs every day.
+ */
+export const expectedKey = (journeyId: string, date: string | undefined, timetableDate: string): string =>
+  date === undefined || date === timetableDate ? journeyId : `${journeyId}@${date}`;
+
 /** Entur's forecast for each of the given vehicles on the date, by journey id. Asked for twenty at a time. */
 export async function fetchExpected(
   journeyIds: string[],
@@ -94,7 +102,7 @@ export function withRealtime(timetable: Timetable, expected: Map<string, Expecte
   return {
     ...timetable,
     trips: timetable.trips.flatMap((trip) => {
-      const known = expected.get(trip.journeyId);
+      const known = expected.get(expectedKey(trip.journeyId, trip.date, timetable.date));
       return known ? (withExpected(trip, known, timetable.stops) ?? []) : [trip];
     }),
   };

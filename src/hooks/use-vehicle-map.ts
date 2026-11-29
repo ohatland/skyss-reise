@@ -1,22 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { MAP_REFRESH_INTERVAL_MS } from '@/config';
-import { tripPaths } from '@/engine/paths';
-import { callsNeeded } from '@/engine/plan';
-import { fetchStopLocations, fetchVehiclePositions, type StopLocation, type VehiclePosition } from '@/entur/vehicles';
+import { fetchVehiclePositions, type StopLocation, type VehiclePosition } from '@/entur/vehicles';
 import { useActive } from '@/hooks/use-active';
+import { latestNetworkPlan } from '@/hooks/use-network-plan';
 import { log } from '@/logging/logger';
-import { TRIP_TYPES } from '@/model/places';
 import type { TripTypeId } from '@/model/types';
-import { loadRoutes } from '@/storage/alternatives';
+import { linesAndStopsOf } from '@/network/cards';
+import { planInNetwork } from '@/network/plan';
+import { loadNetwork } from '@/storage/network';
+
+/** The cards of the front page are searched for anew when those at hand are older than this. */
+export const MAP_PLAN_MAX_AGE_MS = 2 * 60_000;
 
 export interface VehicleMapState {
-  /** The vehicles on the saved lines that say where they are. Null before the first answer. */
+  /** The vehicles on the lines of the cards that say where they are. Null before the first answer. */
   vehicles: VehiclePosition[] | null;
-  /** The stops the saved alternatives ride between. */
+  /** The stops where the cards board and leave their vehicles. */
   stops: StopLocation[];
-  /** True when no alternatives are saved, so there are no lines to show. */
-  noRoutes: boolean;
+  /** True when no route network is built, so there are no cards to take the lines from. */
+  noNetwork: boolean;
+  /** True when the front page has no cards now, so there are no lines to show. */
+  noLines: boolean;
   /** Set when the latest look at Entur failed. The vehicles shown are then from the look before. */
   failed: boolean;
   /** When the vehicles shown were fetched, ISO 8601. */
@@ -24,26 +29,29 @@ export interface VehicleMapState {
   refresh: () => void;
 }
 
-/** The lines and stops of every saved alternative, both ways. */
-export async function linesAndStops(): Promise<{ lines: string[]; stopPlaceIds: string[] }> {
-  const routes = await loadRoutes();
-  const needed = (Object.keys(TRIP_TYPES) as TripTypeId[]).map((tripType) => callsNeeded(tripPaths(routes, tripType)));
-  return {
-    lines: [...new Set(needed.flatMap((one) => one.lines))],
-    stopPlaceIds: [...new Set(needed.flatMap((one) => one.stopPlaceIds))],
-  };
+/**
+ * The lines and stops of the cards on the front page for the trip type: those
+ * shown, those behind "show more", and those of vehicles that have just left.
+ * The cards the front page showed last are used while they are fresh;
+ * otherwise the search is run. Null when no route network is built.
+ */
+export async function linesAndStops(tripType: TripTypeId, signal?: AbortSignal, now: Date = new Date()): Promise<{ lines: string[]; stops: StopLocation[] } | null> {
+  const network = await loadNetwork();
+  if (!network) return null;
+  const known = latestNetworkPlan(tripType);
+  const plan = known && now.getTime() - new Date(known.at).getTime() <= MAP_PLAN_MAX_AGE_MS ? known : await planInNetwork(network, tripType, now, { entur: { signal } });
+  return linesAndStopsOf([...plan.trips, ...plan.left, ...plan.hidden], network.stops);
 }
 
 /**
- * Where the vehicles on the saved lines are, fetched when the screen comes
- * into view and every MAP_REFRESH_INTERVAL_MS while it stays in view with the
- * app in the foreground. Where the stops are is fetched once.
+ * Where the vehicles on the lines of the front page's cards are, fetched when
+ * the screen comes into view and every MAP_REFRESH_INTERVAL_MS while it stays
+ * in view with the app in the foreground.
  */
-export function useVehicleMap(): VehicleMapState {
+export function useVehicleMap(tripType: TripTypeId): VehicleMapState {
   const active = useActive();
-  const [state, setState] = useState<Omit<VehicleMapState, 'refresh'>>({ vehicles: null, stops: [], noRoutes: false, failed: false, at: null });
+  const [state, setState] = useState<Omit<VehicleMapState, 'refresh'>>({ vehicles: null, stops: [], noNetwork: false, noLines: false, failed: false, at: null });
   const looking = useRef<AbortController | null>(null);
-  const stopsKnown = useRef(false);
 
   const look = useCallback(() => {
     looking.current?.abort();
@@ -51,25 +59,22 @@ export function useVehicleMap(): VehicleMapState {
     looking.current = current;
 
     (async () => {
-      const { lines, stopPlaceIds } = await linesAndStops();
-      if (lines.length === 0) {
-        if (!current.signal.aborted) setState({ vehicles: [], stops: [], noRoutes: true, failed: false, at: null });
+      const found = await linesAndStops(tripType, current.signal);
+      if (current.signal.aborted) return;
+      if (!found || found.lines.length === 0) {
+        setState({ vehicles: [], stops: [], noNetwork: !found, noLines: Boolean(found), failed: false, at: null });
         return;
       }
-      const [vehicles, stops] = await Promise.all([
-        fetchVehiclePositions(lines, { signal: current.signal }),
-        stopsKnown.current ? null : fetchStopLocations(stopPlaceIds, { signal: current.signal }),
-      ]);
+      const vehicles = await fetchVehiclePositions(found.lines, { signal: current.signal });
       if (current.signal.aborted) return;
-      if (stops) stopsKnown.current = true;
-      setState((before) => ({ vehicles, stops: stops ?? before.stops, noRoutes: false, failed: false, at: new Date().toISOString() }));
-      log.event('map_refreshed', { vehicles: vehicles.length, lines: lines.length });
+      setState({ vehicles, stops: found.stops, noNetwork: false, noLines: false, failed: false, at: new Date().toISOString() });
+      log.event('map_refreshed', { vehicles: vehicles.length, lines: found.lines.length });
     })().catch((error: unknown) => {
       if (current.signal.aborted) return;
       log.error(error, { where: 'useVehicleMap' });
       setState((before) => ({ ...before, failed: true }));
     });
-  }, []);
+  }, [tripType]);
 
   useEffect(() => {
     if (!active) return;

@@ -56,3 +56,17 @@ Enturs posisjonstjeneste (`https://api.entur.io/realtime/v2/vehicles/graphql`) g
 ## Ikke prøvd
 
 Kartet er aldri sett på en telefon. Biblioteket (`react-native-maps`) er med i Expo Go ifølge Expos dokumentasjon for SDK 58.
+
+## Kartet på rutenettet (29. november 2026)
+
+- **Linjene er de i kortene på forsiden,** for reisetypen forsiden sto på da kartet ble åpnet: kortene som vises, de bak «Vis flere» og bussene som nettopp har passert. Det erstatter «bare linjene fra de lagrede alternativene, begge veier». Rutenettet har 94 linjer, og alle på en gang ville fylt kartet.
+- **Holdeplassene** er dem kortene går på og av ved.
+- Markøren er ikke endret.
+
+*Mine valg:*
+
+- Kartet viser én reisetype, ikke begge veier, siden kortene gjelder én.
+- Linjene tas fra kortene forsiden viste sist når de er under to minutter gamle; ellers søkes det på nytt. Mens kartet står åpent, følger linjene dermed kortene.
+- Uten rutenett står det «Rutenettet er ikke bygget ennå, så det er ingen linjer å vise.», og uten kort «Ingen reiser akkurat nå, så det er ingen linjer å vise.»
+
+Ikke sett på telefon. I nettleseren viste listen fire busser på 50E og 400 natt til 29. november.

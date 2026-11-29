@@ -3,6 +3,7 @@ import { fetchLineIds, fetchStopCalls, type StopCall } from '@/entur/calls';
 import { boardingChoices, stopsToBoardFrom, type BoardingStop } from '@/engine/boarding';
 import { tripPaths, type TripPath } from '@/engine/paths';
 import { groupCallsByStop, ridesOnLeg, type Ride } from '@/engine/rides';
+import { JUST_LEFT_SECONDS } from '@/core/front-page';
 import { PLAN_MIN_MARGIN_SECONDS } from '@/core/transfer';
 import { NO_TRANSFERS, transfersOf, transfersThatMayBeCaught, type TransferMemory } from '@/engine/transfers';
 import {
@@ -49,12 +50,7 @@ export interface TripPlan {
   memory: TransferMemory;
 }
 
-/**
- * How long a trip stays on the front page after its first vehicle has left.
- * The traveller put it as five minutes on 28 November 2026, after boarding
- * a bus and finding it gone from the list.
- */
-export const JUST_LEFT_SECONDS = 5 * 60;
+export { JUST_LEFT_SECONDS };
 
 /** The first vehicle of a trip, as a key. */
 function firstVehicle(trip: { rows: TripCard['rows'] }): string {

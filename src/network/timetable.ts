@@ -1,3 +1,4 @@
+import { osloIso } from '@/core/oslo-time';
 import { enturQuery, type EnturQueryOptions } from '@/entur/client';
 import type { Network } from '@/network/types';
 
@@ -6,8 +7,14 @@ export interface TimetableTrip {
   line: string;
   mode: string;
   journeyId: string;
+  /**
+   * The service date of the run, where it is another than the timetable's: a
+   * run from the day before or after, joined in with its times moved. With the
+   * journey id it identifies the vehicle.
+   */
+  date?: string;
   stops: number[];
-  /** Seconds from midnight of the service date. Past 86400 for a call after midnight. */
+  /** Seconds from midnight of the timetable's date. Past 86400 for a call after midnight. */
   times: number[];
   /** The timetable's own times, where `times` are Entur's forecast for a vehicle looked up. Absent otherwise. */
   aimed?: number[];
@@ -100,4 +107,36 @@ export async function fetchTimetable(network: Network, date: string, options: En
     addTrips(timetable, response, known);
   }
   return timetable;
+}
+
+/** Seconds from midnight of one date to midnight of another, Norwegian time. A day, but for the two nights the clocks change. */
+export function secondsBetweenDates(from: string, to: string): number {
+  return (new Date(osloIso(to, '00:00')).getTime() - new Date(osloIso(from, '00:00')).getTime()) / 1000;
+}
+
+/**
+ * A timetable with the runs of other days joined in, their times counted from
+ * midnight of the first one's date and each marked with its own service date.
+ * Of the other days, only the runs that are under way at some time between
+ * `from` and `until` are taken, both in seconds from that midnight. This is
+ * how a night bus, which belongs to the day before, is found after midnight.
+ */
+export function joinTimetables(base: Timetable, others: Timetable[], from: number, until: number): Timetable {
+  const trips = [...base.trips];
+  for (const other of others) {
+    if (other.date === base.date) continue;
+    const moved = secondsBetweenDates(base.date, other.date);
+    const stopOf = other.stops.map((id) => base.stops.indexOf(id));
+    for (const trip of other.trips) {
+      if (trip.times[trip.times.length - 1] + moved < from || trip.times[0] + moved > until) continue;
+      trips.push({
+        ...trip,
+        date: other.date,
+        stops: trip.stops.map((stop) => stopOf[stop]),
+        times: trip.times.map((time) => time + moved),
+        ...(trip.aimed ? { aimed: trip.aimed.map((time) => time + moved) } : {}),
+      });
+    }
+  }
+  return { ...base, trips };
 }

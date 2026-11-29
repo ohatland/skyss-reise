@@ -784,7 +784,7 @@ export interface CardSelection {
  * must leave: the address where they walk from it, otherwise the first
  * departure.
  */
-function beats(other: PlannedTrip, card: PlannedTrip): boolean {
+export function beats(other: PlannedTrip, card: PlannedTrip): boolean {
   if (!holdsWithMargin(other)) return false;
   if (isComfortable(card) && !isComfortable(other)) return false;
   const later = startsAt(other) - startsAt(card);

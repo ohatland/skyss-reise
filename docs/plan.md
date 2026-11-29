@@ -434,9 +434,41 @@ Brukerens ord: «jeg vil også planlege en reise fra a til b, en "on off" reise,
 Forslag til rekkefølge, ikke godkjent:
 
 1. **Om bord på nettet** (fase 4 over). Bygget 29. november 2026, se statusen over. Måtte komme først: et trykk på et kort fra søket starter i dag om bord på de lagrede alternativene, som ikke kjenner bussene søket finner.
-2. **Forsiden, velgeren og kartet over på nettet.** Forhåndsvisningen blir forsiden. Det som mangler der i dag, må med: busser som nettopp har passert, «Rekker du den ikke», regelen om at kort ikke forsvinner og kommer tilbake, og merket. Kartet kan ikke vise alle 94 linjene i nettet og må få et utvalg, for eksempel linjene i kortene som vises.
+2. **Forsiden, velgeren og kartet over på nettet.** Bygget 29. november 2026, se «Steg 2» under. Forhåndsvisningen er blitt forsiden.
 3. **Reise fra A til B.** En skjerm der brukeren velger to holdeplasser eller adresser. Nettet bygges for det paret (`buildNetwork` tar allerede to vilkårlige steder; ca. seks sekunder) og søkes i som ellers.
 4. **Rydde bort dagens motor:** kartleggingen, alternativskjermene, «Bygg selv», de lagrede alternativene og motoren i `src/engine`.
+
+### Steg 2: forsiden, velgeren og kartet på rutenettet (29. november 2026)
+
+Bygget på grenen `forside-pa-rutenettet`. Ikke committet. Reglene står i [design/for-avreise.md](design/for-avreise.md), «Forsiden på rutenettet», med valgene som er mine merket.
+
+- `src/network/front.ts`: `planFrontPage`, ren logikk. Ett kort per buss brukeren kan gå på, med reglene fra dagens forside: kortet står til bussen har gått, «passert» i fem minutter, kort som blir stående i gult og rødt, beste kort øverst, og kort et annet slår bak «Vis flere». Rangeringen og regelen for tapte bytter er de samme funksjonene som dagens motor bruker (`cardsBestFirst`, `hideBeaten`, `transfersThatMayBeCaught`).
+- `src/network/plan.ts`: `planInNetwork` henter sanntid for bussene i kortene som vises, og for inntil 20 busser som etter rutetiden gikk de siste ti minuttene og kan være forsinket.
+- **Etter midnatt:** rutetidene for døgnet før hentes også før klokken 05, og for døgnet etter når en reise kan gå over midnatt (fra klokken 21). Turene flyttes inn i samme tidsregning og beholder sin egen dato (`joinTimetables`), så om bord følger nattbussen på riktig døgn.
+- **Samme avgang to ganger hos Entur** er ett kort. Funnet i prøven: nattbussen 400 fra Krokåsskiftet sto som to turer med samme rutetid, og ga to like kort.
+- `src/app/index.tsx` er forsiden på nettet. Den gamle ligger i `src/app/gammel-forside.tsx` og åpnes fra tannhjulet som «Gammel forside». `src/app/neste-buss.tsx` og «Forhåndsvis ny forside» er fjernet.
+- Velgeren (`src/app/ga-om-bord.tsx`) leser alltid fra nettet: bussene i forsidens kort før en reise, og bussene fra holdeplassen mens brukeren venter.
+- Kartet (`src/hooks/use-vehicle-map.ts`) viser linjene i forsidens kort for reisetypen forsiden sto på, de bak «Vis flere» og de som nettopp har passert medregnet.
+- Merket fra forsiden sier nå hvilken motor som laget kortene (`engine`).
+
+Sett i nettleseren natt til søndag 29. november ca. 01:36–01:45, 375 px bred, mot Entur:
+
+- Til jobb: ett kort, nattbussen 400 fra Krokåsskiftet 01:57 med sanntid. Turen hører til 28. november og ble funnet etter midnatt. Dagens motor (Gammel forside) viste «Ingen reiser akkurat nå».
+- Fra jobb: 3 kort og 11 bak «Vis flere». Bybanen 01:41 fra Bergen lufthavn sto som «Avgang Bergen lufthavn» med gul gangtid og løpe-ikon da gangen dit var lengre enn tiden igjen, og gikk over til neste holdeplass innen rekkevidde (Kokstadflaten 01:42) da den hadde gått.
+- Et trykk på kortet startet om bord på nettet: «Du er på 1 mot Bergen sentrum» med kort videre. Tilbake på forsiden sto «Tilbake til reisen».
+- «Gå om bord» listet bybanene fra Bergen lufthavn og Kokstadflaten.
+- Kartet (som liste i nettleseren) viste fire busser på 50E og 400, ikke hele nettet.
+- Prøvd på port 8082, der lagringen er en annen enn på 8081. Ingenting er lagret eller endret der.
+
+Ikke prøvd: telefon, rushtid, et kort med «passert» mot Entur (banen var fortsatt innen rekkevidde av jobben da prøven sluttet), røde kort mot Entur, forsiden uten rutenett, og kartet på telefon. «Passert» og røde kort er dekket av tester; skjermen uten rutenett og kartet er det ikke.
+
+Kjente mangler:
+
+- Om natten gir søket kort med flere timers venting (400 til Ravnanger, så 210 minutter til første buss om morgenen). Forsiden har ingen grense for hvor lenge en reise kan vare.
+- Jobben har holdeplasser innen 2 km som start. En buss står derfor som kort til den har gått fra den siste av dem, og blir først da «passert». Hjemme er Krokåsskiftet eneste start. I prøven sto bybanen 01:41 øverst som «Avgang Kokstadflaten», så «Birkelandsskiftet terminal», så «Kokstad», med et halvt minutt igjen og 17 til 31 minutters gange, altså et kort brukeren ikke rekker. Det sto øverst fordi alle byttene i det er grønne, og kortet han rakk, hadde et bytte på 1:03.
+- Om bord viste tre nesten like kort for samme 400-avgang (to turer hos Entur med samme rutetid). Forsiden slår dem sammen; om bord gjør det bare for bussen brukeren sitter på.
+- Et bytte som første gang sees som tapt, vises ikke, se designnotatet.
+- `src/engine/` brukes fortsatt av nettmotoren for kortenes form, rangeringen og regelen for tapte bytter. Det må flyttes før steg 4 fjerner mappen.
 
 ### Åpne spørsmål til brukeren
 

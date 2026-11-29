@@ -1,29 +1,64 @@
 import { osloDate, osloIso } from '@/core/oslo-time';
 import type { EnturQueryOptions } from '@/entur/client';
+import type { BoardingStop } from '@/engine/boarding';
 import type { TripCard } from '@/engine/trips';
 import { log } from '@/logging/logger';
 import type { TripTypeId } from '@/model/types';
-import { toTripCard } from '@/network/cards';
-import { accessFor, CARDS_AHEAD_SECONDS } from '@/network/compare';
-import { fetchExpected, withRealtime, type Expected } from '@/network/realtime';
-import { indexTimetable, nextBusCards, secondsInto, worthShowing, type NextBusCard } from '@/network/search';
-import { fetchTimetable, type Timetable } from '@/network/timetable';
+import { accessFor } from '@/network/compare';
+import { CARDS_AHEAD_SECONDS, planFrontPage, type FrontMemory, type FrontPage } from '@/network/front';
+import { expectedKey, fetchExpected, withRealtime, type Expected } from '@/network/realtime';
+import { indexTimetable, secondsInto } from '@/network/search';
+import { fetchTimetable, joinTimetables, type Timetable } from '@/network/timetable';
 import type { Network } from '@/network/types';
 
 /** How many times the forecasts of the vehicles in the cards are looked up and the search run again. */
 const ROUNDS = 2;
 
+/**
+ * A run belongs to the day it started, so a night bus after midnight is in
+ * the timetable of the day before. Before this time of day that timetable is
+ * searched too, for the runs still under way.
+ */
+export const DAY_BEFORE_UNTIL_SECONDS = 5 * 3600;
+
+/** How long a way through is taken to last at most, when telling whether the search reaches into the next day. */
+export const TRIP_AHEAD_SECONDS = 2 * 3600;
+
+/**
+ * The dates whose timetables a search at this time of day needs besides the
+ * date's own: the day before in the small hours, and the day after when a trip
+ * that starts within the time looked ahead may run past midnight.
+ */
+export function datesBeside(date: string, nowSeconds: number): string[] {
+  const shifted = (days: number) => {
+    const [year, month, day] = date.split('-').map(Number);
+    return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+  };
+  return [
+    ...(nowSeconds < DAY_BEFORE_UNTIL_SECONDS ? [shifted(-1)] : []),
+    ...(nowSeconds + CARDS_AHEAD_SECONDS + TRIP_AHEAD_SECONDS > 86400 ? [shifted(1)] : []),
+  ];
+}
+
 export interface NetworkPlan {
   tripType: TripTypeId;
   at: string;
-  /** One card per bus to board next, the one that is there first on top. */
+  /** One card per bus to board next, the best one on top. */
   trips: TripCard[];
   /** The cards another card beats. */
   hidden: TripCard[];
+  /** One card per bus that left its stop within the last five minutes and that no card beats. */
+  left: TripCard[];
+  /** The buses to pick among when the traveller says which one they are on, per stop. */
+  boarding: BoardingStop[];
+  /** What to remember for the next plan of this trip type, so that cards do not come and go. */
+  memory: FrontMemory;
   /** How the time went, in milliseconds: fetching the timetable (0 when it was at hand), fetching forecasts, and searching. */
   timing: { timetableMs: number; forecastMs: number; searchMs: number; vehiclesLookedUp: number; trips: number };
 }
 
+/** How many days' timetables are kept. The search needs three at most: the day, and the ones before and after. */
+const TIMETABLES_KEPT = 4;
 const timetables = new Map<string, Promise<Timetable>>();
 
 /** The day's timetable for the network, fetched once per date and network and kept while the app is open. */
@@ -35,60 +70,69 @@ export function timetableFor(network: Network, date: string, options: EnturQuery
     timetables.set(key, found);
     // A failed fetch is not kept, so that the next look tries again.
     found.catch(() => timetables.delete(key));
+    // The oldest goes when there are too many, so that an app left open for days does not fill up.
+    for (const old of [...timetables.keys()].slice(0, Math.max(0, timetables.size - TIMETABLES_KEPT))) timetables.delete(old);
   }
   return found;
 }
 
+export interface NetworkPlanDeps {
+  entur?: EnturQueryOptions;
+  /** What the last plan of the trip type left to remember. */
+  memory?: FrontMemory | null;
+  /** True for the picker: every bus that can be boarded then has its forecast looked up. */
+  boarding?: boolean;
+}
+
 /**
- * The cards from the search in the route network at this moment. The search
- * runs on the timetable first; Entur's forecast is then looked up for the
- * vehicles of the cards that are shown, and the search run again with it, so
- * that a delay moves the cards. A vehicle that is in no shown card keeps its
- * timetable. Throws when Entur cannot be reached.
+ * The front page from the search in the route network at this moment. The
+ * search runs on the timetable first; Entur's forecast is then looked up for
+ * the vehicles of the cards that are shown and for those that may be late,
+ * and the search run again with it, so that a delay moves the cards. A
+ * vehicle that is in no shown card keeps its timetable. In the small hours
+ * the runs of the day before that are still under way are searched too, and
+ * late in the evening those of the day after. Throws when Entur cannot be reached.
  */
-export async function planInNetwork(network: Network, tripType: TripTypeId, now: Date = new Date(), entur: EnturQueryOptions = {}): Promise<NetworkPlan> {
+export async function planInNetwork(network: Network, tripType: TripTypeId, now: Date = new Date(), deps: NetworkPlanDeps = {}): Promise<NetworkPlan> {
+  const entur = deps.entur ?? {};
   const date = osloDate(now);
+  const nowSeconds = secondsInto(date, now);
   const started = Date.now();
-  const base = await timetableFor(network, date, entur);
+  const own = await timetableFor(network, date, entur);
+  const beside: Timetable[] = [];
+  for (const other of datesBeside(date, nowSeconds)) beside.push(await timetableFor(network, other, entur));
+  const base = joinTimetables(own, beside, nowSeconds - 3600, nowSeconds + CARDS_AHEAD_SECONDS + TRIP_AHEAD_SECONDS);
   const timetableMs = Date.now() - started;
 
   const { origin, target } = accessFor(network, tripType);
   const midnight = new Date(osloIso(date, '00:00')).getTime();
-  const nowSeconds = secondsInto(date, now);
-  const search = (timetable: Timetable) =>
-    worthShowing(
-      nextBusCards(indexTimetable(timetable, network.stops, network.limits.transferWalkMetres), origin, target, nowSeconds, {
-        aheadSeconds: CARDS_AHEAD_SECONDS,
-        transferSeconds: network.limits.transferSeconds,
-      }),
-    );
 
   let searchMs = 0;
   let forecastMs = 0;
   const expected = new Map<string, Expected>();
-  let found: { shown: NextBusCard[]; hidden: NextBusCard[] } = { shown: [], hidden: [] };
+  let found: FrontPage | null = null;
   for (let round = 0; round <= ROUNDS; round++) {
     const searching = Date.now();
-    found = search(expected.size ? withRealtime(base, expected) : base);
+    const index = indexTimetable(expected.size ? withRealtime(base, expected) : base, network.stops, network.limits.transferWalkMetres);
+    found = planFrontPage({ tripType, index, origin, target, now, memory: deps.memory ?? null, lookUpBoarding: deps.boarding });
     searchMs += Date.now() - searching;
     if (round === ROUNDS) break;
 
-    const unknown = [...new Set(found.shown.flatMap((card) => card.rides.map((ride) => ride.journeyId)))].filter((id) => !expected.has(id));
+    const unknown = found.lookUp.filter((vehicle) => !expected.has(expectedKey(vehicle.journeyId, vehicle.date, date)));
     if (unknown.length === 0) break;
     const fetching = Date.now();
-    for (const [id, one] of await fetchExpected(unknown, date, midnight, entur)) expected.set(id, one);
-    // One Entur has no forecast for is not asked about again.
-    for (const id of unknown) if (!expected.has(id)) expected.set(id, { calls: [], started: false, cancelled: false });
+    // A forecast is asked for by service date, and its times counted from the midnight the search counts from.
+    for (const serviceDate of new Set(unknown.map((vehicle) => vehicle.date))) {
+      const ids = unknown.filter((vehicle) => vehicle.date === serviceDate).map((vehicle) => vehicle.journeyId);
+      const answered = await fetchExpected(ids, serviceDate, midnight, entur);
+      // One Entur has no forecast for is not asked about again.
+      for (const id of ids) expected.set(expectedKey(id, serviceDate, date), answered.get(id) ?? { calls: [], started: false, cancelled: false });
+    }
     forecastMs += Date.now() - fetching;
   }
 
+  const { trips, hidden, left, boarding, memory } = found!;
   const timing = { timetableMs, forecastMs, searchMs, vehiclesLookedUp: expected.size, trips: base.trips.length };
-  log.event('network_planned', { tripType, cards: found.shown.length, hidden: found.hidden.length, ...timing });
-  return {
-    tripType,
-    at: now.toISOString(),
-    trips: found.shown.map((card) => toTripCard(card, tripType, date, nowSeconds)),
-    hidden: found.hidden.map((card) => toTripCard(card, tripType, date, nowSeconds)),
-    timing,
-  };
+  log.event('network_planned', { tripType, cards: trips.length, hidden: hidden.length, justLeft: left.length, givenUp: memory.removed.length, ...timing });
+  return { tripType, at: now.toISOString(), trips, hidden, left, boarding, memory, timing };
 }

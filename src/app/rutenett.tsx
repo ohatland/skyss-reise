@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -27,8 +26,8 @@ const minutes = (seconds: number | null) => (seconds === null ? 'ingen vei' : `$
 
 /**
  * Round one of the mapping: builds the route network between home and work
- * and shows what is in it. Nothing uses the network yet; the cards still come
- * from the saved alternatives. See docs/plan.md, "Rutenettet".
+ * and shows what is in it. The front page, the picker and on board search in
+ * it. See docs/plan.md, "Rutenettet".
  */
 export default function NetworkScreen() {
   const theme = useTheme();
@@ -96,8 +95,8 @@ export default function NetworkScreen() {
       <ScreenHeader title="Rutenett" />
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={muted}>
-          Rutenettet er linjene som kan inngå i en reise mellom hjem og jobb, slik de kjører i terrenget, uten avgangstider. Det
-          brukes ikke til kortene ennå.
+          Rutenettet er linjene som kan inngå i en reise mellom hjem og jobb, slik de kjører i terrenget, uten avgangstider.
+          Kortene på forsiden kommer fra søk i det.
         </Text>
 
         {network ? (
@@ -127,11 +126,6 @@ export default function NetworkScreen() {
           Henter omtrent en halv megabyte fra Entur og tar noen sekunder.
         </Text>
 
-        {network && (
-          <Pressable onPress={() => router.push('/neste-buss')} accessibilityRole="button" style={[styles.button, { borderColor: theme.border }]}>
-            <Text style={[styles.body, { color: theme.text }]}>Forhåndsvis ny forside</Text>
-          </Pressable>
-        )}
         {network && (
           <Pressable
             onPress={compare}

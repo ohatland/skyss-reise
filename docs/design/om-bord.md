@@ -185,8 +185,8 @@ Bygget på grenen `fase-4-om-bord-nett`. Reglene over står. Dette avsnittet sie
 
 - **Kort som ikke er planen, kan skifte byttested** fra en oppdatering til den neste, når overgangstiden blir størst et annet sted. Bare planen holder på sitt.
 - **En buss er et kort bare hvis den går innen 60 minutter** etter at brukeren er på holdeplassen, og søket ser tre timer fram.
-- **Hvilken motor som planlegger, følger av hvor om bord ble startet.** Et kort fra søket i nettet (forhåndsvisningen) gir nettet. Dagens forside gir de lagrede alternativene, som før, til forsiden er flyttet over. Økten husker det hele reisen.
-- **Velgeren «Gå om bord» mens brukeren venter** leser bussene fra rutetidene i nettet når reisen går på nettet: holdeplassen og dem i gangavstand, fra to minutter etter avgang til 30 minutter fram. Linjer som ikke er i nettet, er ikke med. Startet fra forsiden leser velgeren fortsatt de lagrede alternativene.
+- **Hvilken motor som planlegger, følger av hvor om bord ble startet.** Forsiden og velgeren gir nettet (fra 29. november 2026, da forsiden ble flyttet over). «Gammel forside» gir de lagrede alternativene. Økten husker det hele reisen.
+- **Velgeren «Gå om bord» mens brukeren venter** leser bussene fra rutetidene i nettet når reisen går på nettet: holdeplassen og dem i gangavstand, fra to minutter etter avgang til 30 minutter fram. Linjer som ikke er i nettet, er ikke med. Før en reise leser velgeren bussene i forsidens kort, se [ga-om-bord.md](ga-om-bord.md).
 - **Uten vei videre** sier skjermen «Ingen reiser videre fra {holdeplass}.» når reisen går på nettet, uten ordet «lagrede».
 - **Planen huskes ikke over øyeblikket der neste buss har gått** og ingen kort står igjen. Går brukeren da om bord, velges en ny plan. Slik er det også i dagens motor.
 

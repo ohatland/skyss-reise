@@ -4,6 +4,13 @@ import { formatMargin, marginStatus, type MarginStatus } from '@/core/transfer';
 import type { PlannedTrip, RideRow, Transfer, TripRow, WalkRow } from '@/engine/trips';
 import type { StopRef, TripTypeId } from '@/model/types';
 
+/**
+ * How long a trip stays on the front page after its first vehicle has left.
+ * The traveller put it as five minutes on 28 November 2026, after boarding
+ * a bus and finding it gone from the list.
+ */
+export const JUST_LEFT_SECONDS = 5 * 60;
+
 /** Before this hour, Norwegian time, the app opens on "Til jobb"; from it, on "Fra jobb". */
 export const TO_WORK_BEFORE_HOUR = 12;
 

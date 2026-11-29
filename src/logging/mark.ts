@@ -69,6 +69,8 @@ export interface FrontPageView {
   noRoutes: boolean;
   failed: boolean;
   showHidden: boolean;
+  /** Which engine made the cards: the search in the route network, or the saved alternatives of the old front page. */
+  engine?: 'network' | 'saved';
 }
 
 /** What the front page shows at this moment. */
@@ -78,6 +80,7 @@ export function frontPageSnapshot(view: FrontPageView): LogProperties {
   return {
     screen: 'before_departure' satisfies MarkScreen,
     tripType: view.tripType,
+    engine: view.engine ?? 'saved',
     planAt: view.plan?.at ?? null,
     noRoutes: view.noRoutes,
     failed: view.failed,

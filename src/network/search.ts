@@ -64,6 +64,8 @@ export interface FoundRide {
   line: string;
   mode: string;
   journeyId: string;
+  /** The service date of the run. With the journey id it identifies the vehicle. */
+  date: string;
   from: NetworkStop;
   to: NetworkStop;
   departs: number;
@@ -94,6 +96,35 @@ export interface NextBusCard {
   /** The walk from the address to the first stop and from the last stop to the address, in seconds. */
   walkSecondsBefore: number;
   walkSecondsAfter: number;
+  /** The vehicle has left the stop where it is boarded. Absent for one that has not. */
+  left?: boolean;
+}
+
+/**
+ * One vehicle of the timetable ridden from one position in its run to another,
+ * with the times as the timetable has them now. `before` is when the vehicle
+ * before it was left and the walk from there; null for the first vehicle.
+ */
+export function rideOf(index: SearchIndex, t: number, on: number, off: number, before: { arrives: number; walkSeconds: number } | null): FoundRide {
+  const trip = index.timetable.trips[t];
+  return {
+    line: trip.line,
+    mode: trip.mode,
+    journeyId: trip.journeyId,
+    date: trip.date ?? index.timetable.date,
+    from: index.stops[trip.stops[on]],
+    to: index.stops[trip.stops[off]],
+    departs: trip.times[on],
+    arrives: trip.times[off],
+    aimedDeparts: (trip.aimed ?? trip.times)[on],
+    aimedArrives: (trip.aimed ?? trip.times)[off],
+    destination: index.stops[trip.stops[trip.stops.length - 1]].name,
+    fromPlatform: trip.platforms?.[on] ?? null,
+    toPlatform: trip.platforms?.[off] ?? null,
+    live: trip.started === true,
+    walkSecondsBefore: before?.walkSeconds ?? 0,
+    marginSeconds: before ? trip.times[on] - before.arrives - before.walkSeconds : null,
+  };
 }
 
 interface Via {
@@ -186,26 +217,60 @@ export function earliestWith(
     const previous = k > 0 ? legs[k - 1] : null;
     // The walk to this vehicle is the one recorded on the way to the stop where it is boarded.
     const walkBefore = previous ? (via.get(trip.stops[on])?.walkSeconds ?? 0) : 0;
-    const arrivedBefore = previous ? trips[previous.trip].times[previous.off] : null;
-    return {
-      line: trip.line,
-      mode: trip.mode,
-      journeyId: trip.journeyId,
-      from: index.stops[trip.stops[on]],
-      to: index.stops[trip.stops[leg.off]],
-      departs: trip.times[on],
-      arrives: trip.times[leg.off],
-      aimedDeparts: (trip.aimed ?? trip.times)[on],
-      aimedArrives: (trip.aimed ?? trip.times)[leg.off],
-      destination: index.stops[trip.stops[trip.stops.length - 1]].name,
-      fromPlatform: trip.platforms?.[on] ?? null,
-      toPlatform: trip.platforms?.[leg.off] ?? null,
-      live: trip.started === true,
-      walkSecondsBefore: walkBefore,
-      marginSeconds: arrivedBefore === null ? null : trip.times[on] - arrivedBefore - walkBefore,
-    };
+    return rideOf(index, leg.trip, on, leg.off, previous ? { arrives: trips[previous.trip].times[previous.off], walkSeconds: walkBefore } : null);
   });
   return { arrival: best, rides, walkSecondsAfter: target.get(bestStop)! };
+}
+
+/** Where one vehicle is boarded: the position in its run, when the traveller must leave the address for it, and the walk there. */
+export interface BoardingPoint {
+  trip: number;
+  position: number;
+  leaveAt: number;
+  walk: number;
+  /** The vehicle has left the last stop it could be boarded at, by this many seconds. Zero for one still to come. */
+  leftSecondsAgo: number;
+}
+
+/**
+ * Every vehicle that leaves a stop within reach of the start, and where it is
+ * boarded: the stop that lets the traveller leave the address latest, among
+ * those it has not left. A vehicle is offered until it has left, also after
+ * the traveller should have set out for it: they may be on their way, and
+ * need to see how long there is.
+ *
+ * With `passedSeconds`, a vehicle that has left every such stop within that
+ * time is given too, at the last of them: the traveller may be on it.
+ */
+export function boardingPoints(index: SearchIndex, origin: Access, nowSeconds: number, aheadSeconds: number, passedSeconds = 0): BoardingPoint[] {
+  const indexOf = new Map(index.timetable.stops.map((id, i) => [id, i]));
+  const starts = new Map<number, number>();
+  for (const [id, walk] of Object.entries(origin)) {
+    const stop = indexOf.get(id);
+    if (stop !== undefined) starts.set(stop, walk);
+  }
+  const points: BoardingPoint[] = [];
+  index.timetable.trips.forEach((trip, t) => {
+    let board: BoardingPoint | null = null;
+    let passed: BoardingPoint | null = null;
+    for (let position = 0; position < trip.stops.length - 1; position++) {
+      const walk = starts.get(trip.stops[position]);
+      if (walk === undefined) continue;
+      const leaves = trip.times[position];
+      const leaveAt = leaves - walk;
+      if (leaves < nowSeconds) {
+        if (nowSeconds - leaves <= passedSeconds && (!passed || nowSeconds - leaves < passed.leftSecondsAgo)) {
+          passed = { trip: t, position, leaveAt, walk, leftSecondsAgo: nowSeconds - leaves };
+        }
+        continue;
+      }
+      if (leaveAt > nowSeconds + aheadSeconds) continue;
+      if (!board || leaveAt > board.leaveAt) board = { trip: t, position, leaveAt, walk, leftSecondsAgo: 0 };
+    }
+    const point = board ?? passed;
+    if (point) points.push(point);
+  });
+  return points;
 }
 
 export interface CardOptions {
@@ -223,11 +288,6 @@ export interface CardOptions {
  */
 export function nextBusCards(index: SearchIndex, origin: Access, target: Access, nowSeconds: number, options: CardOptions): NextBusCard[] {
   const indexOf = new Map(index.timetable.stops.map((id, i) => [id, i]));
-  const starts = new Map<number, number>();
-  for (const [id, walk] of Object.entries(origin)) {
-    const stop = indexOf.get(id);
-    if (stop !== undefined) starts.set(stop, walk);
-  }
   const ends = new Map<number, number>();
   for (const [id, walk] of Object.entries(target)) {
     const stop = indexOf.get(id);
@@ -235,22 +295,10 @@ export function nextBusCards(index: SearchIndex, origin: Access, target: Access,
   }
 
   const cards: NextBusCard[] = [];
-  index.timetable.trips.forEach((trip, t) => {
-    // Where to board this vehicle: the stop that lets the traveller leave latest.
-    let board: { position: number; leaveAt: number; walk: number } | null = null;
-    for (let position = 0; position < trip.stops.length - 1; position++) {
-      const walk = starts.get(trip.stops[position]);
-      if (walk === undefined) continue;
-      const leaveAt = trip.times[position] - walk;
-      // A vehicle is offered until it has left, also after the traveller should have set out for it:
-      // they may be on their way, and need to see how long there is.
-      if (trip.times[position] < nowSeconds || leaveAt > nowSeconds + options.aheadSeconds) continue;
-      if (!board || leaveAt > board.leaveAt) board = { position, leaveAt, walk };
-    }
-    if (!board) return;
-    const found = earliestWith(index, { trip: t, position: board.position }, ends, options.transferSeconds);
+  for (const board of boardingPoints(index, origin, nowSeconds, options.aheadSeconds)) {
+    const found = earliestWith(index, { trip: board.trip, position: board.position }, ends, options.transferSeconds);
     if (found) cards.push({ rides: found.rides, leaveAt: board.leaveAt, arrival: found.arrival, walkSecondsBefore: board.walk, walkSecondsAfter: found.walkSecondsAfter });
-  });
+  }
   return cards.sort((a, b) => a.arrival - b.arrival || b.leaveAt - a.leaveAt);
 }
 

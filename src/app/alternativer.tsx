@@ -96,6 +96,12 @@ export default function AlternativesScreen() {
             style={[styles.button, { borderColor: theme.border }]}>
             <Text style={[styles.body, { color: theme.text }]}>Rutenett</Text>
           </Pressable>
+          <Pressable
+            onPress={() => router.push('/gammel-forside')}
+            accessibilityRole="button"
+            style={[styles.button, { borderColor: theme.border }]}>
+            <Text style={[styles.body, { color: theme.text }]}>Gammel forside</Text>
+          </Pressable>
         </View>
       </ScrollView>
     </SafeAreaView>

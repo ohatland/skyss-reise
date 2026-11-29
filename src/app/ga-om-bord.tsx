@@ -10,15 +10,17 @@ import { defaultTripType } from '@/core/front-page';
 import { formatClock } from '@/core/time';
 import type { BoardingChoice } from '@/engine/boarding';
 import { useNetworkBoarding } from '@/hooks/use-network-boarding';
+import { useNetworkPlan } from '@/hooks/use-network-plan';
 import { useTheme } from '@/hooks/use-theme';
-import { useTripPlan } from '@/hooks/use-trip-plan';
 import type { TripTypeId } from '@/model/types';
 import { onBoardStore } from '@/onboard/store';
 
 /**
  * The picker for going on board: every vehicle that leaves, or has just
  * passed, the stops where the trips start, one row each. For telling which
- * vehicle the traveller is on where several leave close together.
+ * vehicle the traveller is on where several leave close together. The
+ * vehicles are read from the route network: those of the front page's cards
+ * before a trip, and those that leave the stop for a traveller who waits at one.
  * See docs/design/ga-om-bord.md.
  */
 export default function BoardingPickerScreen() {
@@ -27,24 +29,19 @@ export default function BoardingPickerScreen() {
   const params = useLocalSearchParams<{ tripType?: TripTypeId; stop?: string }>();
   const tripType: TripTypeId = params.tripType === 'toWork' || params.tripType === 'fromWork' ? params.tripType : defaultTripType(new Date());
   const waitingAt = typeof params.stop === 'string' && params.stop ? params.stop : null;
-  // A trip planned in the route network reads the vehicles at the stop from the network too. The saved alternatives are then not asked.
+  // Waiting at a stop, the vehicles are those that leave it or a stop within a walk of it.
   const [going] = useState(() => onBoardStore.get()?.session ?? null);
-  const inNetwork = waitingAt !== null && going?.engine === 'network' && going.following.gotOffAt ? going.following : null;
-  const saved = useTripPlan(tripType, inNetwork === null);
-  const found = useNetworkBoarding(inNetwork ? { stopId: inNetwork.gotOffAt!, date: inNetwork.date } : null);
-  const plan = inNetwork ? (found.stops ? { at: found.at! } : null) : saved.plan;
-  const { noRoutes, failed, refresh } = inNetwork ? { noRoutes: false, failed: found.failed, refresh: found.refresh } : saved;
-  // Waiting at a stop, the buses from the stops the alternatives walk to from there are listed too.
-  const near = waitingAt ? (saved.plan?.boardFrom[waitingAt] ?? [waitingAt]) : [];
-  const stops = inNetwork
-    ? (found.stops ?? [])
-    : waitingAt
-      ? (saved.plan?.boardingEverywhere ?? []).filter((one) => near.includes(one.stop.name))
-      : (saved.plan?.boarding ?? []);
+  const waiting = waitingAt !== null && going?.following.gotOffAt ? going.following : null;
+  const atStop = useNetworkBoarding(waiting ? { stopId: waiting.gotOffAt!, date: waiting.date } : null);
+  // Before a trip, they are the vehicles of the cards on the front page, each at the stop where its card boards it.
+  const front = useNetworkPlan(tripType, { boarding: true, enabled: waiting === null });
+  const plan = waiting ? (atStop.stops ? { at: atStop.at! } : null) : front.plan;
+  const { noNetwork, failed, refresh } = waiting ? { noNetwork: false, failed: atStop.failed, refresh: atStop.refresh } : front;
+  const stops = waiting ? (atStop.stops ?? []) : (front.plan?.boarding ?? []);
 
   const board = (choice: BoardingChoice) => {
     // Waiting in a trip that is going, the trip goes on with the vehicle picked. Otherwise a new trip starts.
-    if (!waitingAt || !onBoardStore.board(nextVehicleOfChoice(choice))) onBoardStore.start(tripType, boardingOfChoice(choice));
+    if (!waitingAt || !onBoardStore.board(nextVehicleOfChoice(choice))) onBoardStore.start(tripType, boardingOfChoice(choice), new Date(), 'network');
     // The picker is left behind, so that back from on board leads to the front page.
     router.replace('/om-bord');
   };
@@ -62,8 +59,8 @@ export default function BoardingPickerScreen() {
             </Text>
           </Pressable>
         )}
-        {!plan && !failed && !noRoutes && <Text style={[muted, styles.empty]}>Henter busser…</Text>}
-        {noRoutes && <Text style={[muted, styles.empty]}>Ingen alternativer er lagret for denne reisen.</Text>}
+        {!plan && !failed && !noNetwork && <Text style={[muted, styles.empty]}>Henter busser…</Text>}
+        {noNetwork && <Text style={[muted, styles.empty]}>Rutenettet er ikke bygget ennå.</Text>}
         {plan && stops.length === 0 && <Text style={[muted, styles.empty]}>Ingen busser akkurat nå.</Text>}
 
         {stops.map(({ stop, choices }) => (

@@ -12,24 +12,24 @@ import { boardButtonText, defaultTripType, labelsOnEveryCard } from '@/core/fron
 import { boardingOf } from '@/core/on-board';
 import { formatClock } from '@/core/time';
 import type { PlannedTrip } from '@/engine/trips';
+import { useNetworkPlan } from '@/hooks/use-network-plan';
 import { useTripGoing } from '@/hooks/use-on-board';
 import { useTheme } from '@/hooks/use-theme';
-import { useTripPlan } from '@/hooks/use-trip-plan';
 import { frontPageSnapshot } from '@/logging/mark';
-import { TRIP_TYPES } from '@/model/places';
 import type { TripTypeId } from '@/model/types';
 import { onBoardStore } from '@/onboard/store';
 
 /**
- * The front page, "Før avreise": one card per trip for the chosen trip type,
- * the one that gets the traveller there first on top. See docs/design/for-avreise.md.
+ * The front page, "Før avreise": one card per bus the traveller can board next
+ * for the chosen trip type, from the search in the route network, the one
+ * that gets them there first on top. See docs/design/for-avreise.md.
  */
 export default function BeforeDepartureScreen() {
   const theme = useTheme();
   // Chosen by the time of day until the position is used to choose it.
   const [tripType, setTripType] = useState<TripTypeId>(() => defaultTripType(new Date()));
   const [showHidden, setShowHidden] = useState(false);
-  const { plan, noRoutes, failed, loading, refresh } = useTripPlan(tripType);
+  const { plan, noNetwork, failed, loading, refresh } = useNetworkPlan(tripType);
 
   const shown = plan?.trips ?? [];
   const hidden = plan?.hidden ?? [];
@@ -45,11 +45,11 @@ export default function BeforeDepartureScreen() {
 
   const muted = [styles.body, { color: theme.textSecondary }];
 
-  /** The traveller is on the first vehicle of this card: on board starts. */
+  /** The traveller is on the first vehicle of this card: on board starts, planned in the route network. */
   const board = (trip: PlannedTrip) => {
     const boarding = boardingOf(trip);
     if (!boarding) return;
-    onBoardStore.start(tripType, boarding);
+    onBoardStore.start(tripType, boarding, new Date(), 'network');
     router.push('/om-bord');
   };
   // A trip the traveller left the on-board screen of is still going, and this is the way back to it.
@@ -60,7 +60,7 @@ export default function BeforeDepartureScreen() {
       <View style={styles.top}>
         <TripTypeSwitch value={tripType} onChange={changeTripType} style={styles.switch} />
         <Pressable
-          onPress={() => router.push('/kart')}
+          onPress={() => router.push({ pathname: '/kart', params: { tripType } })}
           accessibilityRole="button"
           accessibilityLabel="Kart"
           style={[styles.button, { borderColor: theme.border }]}>
@@ -94,24 +94,21 @@ export default function BeforeDepartureScreen() {
           </Pressable>
         )}
 
-        {noRoutes && (
+        {noNetwork && (
           <View style={styles.empty}>
-            <Text style={muted}>
-              Ingen alternativer er lagret for {TRIP_TYPES[tripType].label.toLowerCase()}. Kjør en kartlegging for å
-              finne dem.
-            </Text>
+            <Text style={muted}>Rutenettet er ikke bygget ennå. Kortene kommer fra søk i det.</Text>
             <Pressable
-              onPress={() => router.push('/kartlegging')}
+              onPress={() => router.push('/rutenett')}
               accessibilityRole="button"
               style={[styles.button, styles.wide, { borderColor: theme.border }]}>
-              <Text style={[styles.body, { color: theme.text }]}>Kartlegg</Text>
+              <Text style={[styles.body, { color: theme.text }]}>Bygg rutenettet</Text>
             </Pressable>
           </View>
         )}
 
-        {!noRoutes && !plan && loading && <Text style={[muted, styles.empty]}>Henter reiser…</Text>}
+        {!noNetwork && !plan && loading && <Text style={[muted, styles.empty]}>Henter reiser…</Text>}
 
-        {!noRoutes && !plan && failed && (
+        {!noNetwork && !plan && failed && (
           <View style={styles.empty}>
             <Text style={muted}>Fikk ikke kontakt med Entur.</Text>
             <Pressable
@@ -123,11 +120,11 @@ export default function BeforeDepartureScreen() {
           </View>
         )}
 
-        {!noRoutes && plan && shown.length === 0 && hidden.length === 0 && justLeft.length === 0 && (
+        {!noNetwork && plan && shown.length === 0 && hidden.length === 0 && justLeft.length === 0 && (
           <Text style={[muted, styles.empty]}>Ingen reiser akkurat nå.</Text>
         )}
 
-        {!noRoutes &&
+        {!noNetwork &&
           shown.map((trip, index) => (
             <Pressable key={trip.cardKey} onPress={() => board(trip)} accessibilityRole="button" accessibilityHint={boardButtonText(trip) ?? undefined}>
               <TripCard now={plan?.at}
@@ -139,7 +136,7 @@ export default function BeforeDepartureScreen() {
             </Pressable>
           ))}
 
-        {!noRoutes &&
+        {!noNetwork &&
           justLeft.map((trip) => (
             <Pressable key={trip.cardKey} onPress={() => board(trip)} accessibilityRole="button" accessibilityHint={boardButtonText(trip) ?? undefined}>
               <TripCard now={plan?.at} trip={trip} best={false} showLabels={everyCardLabelled || shown.length === 0} showColumnHeadings={shown.length === 0} />
@@ -147,7 +144,7 @@ export default function BeforeDepartureScreen() {
           ))}
 
         {/* The button stays where it is, so it marks where the hidden cards begin. */}
-        {!noRoutes && hidden.length > 0 && (
+        {!noNetwork && hidden.length > 0 && (
           <Pressable
             onPress={() => setShowHidden((value) => !value)}
             accessibilityRole="button"
@@ -159,7 +156,7 @@ export default function BeforeDepartureScreen() {
           </Pressable>
         )}
 
-        {!noRoutes &&
+        {!noNetwork &&
           showHidden &&
           hidden.map((trip) => (
             <Pressable key={trip.cardKey} onPress={() => board(trip)} accessibilityRole="button" accessibilityHint={boardButtonText(trip) ?? undefined}>
@@ -169,7 +166,7 @@ export default function BeforeDepartureScreen() {
       </ScrollView>
 
       <View style={styles.bar}>
-        <MarkButton snapshot={() => frontPageSnapshot({ tripType, plan, noRoutes, failed, showHidden })} />
+        <MarkButton snapshot={() => frontPageSnapshot({ tripType, plan, noRoutes: noNetwork, failed, showHidden, engine: 'network' })} />
         <View style={styles.barButtons}>
           {tripGoing && (
             <Pressable
@@ -179,7 +176,7 @@ export default function BeforeDepartureScreen() {
               <Text style={[styles.body, { color: theme.text }]}>Tilbake til reisen</Text>
             </Pressable>
           )}
-          {!noRoutes && (
+          {!noNetwork && (
             <Pressable
               onPress={() => router.push({ pathname: '/ga-om-bord', params: { tripType } })}
               accessibilityRole="button"
