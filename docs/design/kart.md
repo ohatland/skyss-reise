@@ -46,6 +46,8 @@ Ikke sett på telefon. Om markøren fortsatt flytter seg ved zoom, er ikke kjent
 
 Enturs posisjonstjeneste (`https://api.entur.io/realtime/v2/vehicles/graphql`) gir posisjon, retning, forsinkelse i sekunder og turen bussen kjører. Tjenesten filtrerer på høyst én linje, så appen henter alle Skyss sine kjøretøy som har meldt seg de siste to minuttene (ca. 180 kjøretøy og 64 kB en lørdagskveld) og plukker ut linjene selv. Bybanen og båtene melder ikke posisjon.
 
+Reisen i kartet spør bare etter reisens egne turer (`serviceJourneyIdAndDates`), som gir noen hundre byte i stedet for alle kjøretøyene.
+
 ## Mine valg, ikke brukerens ord
 
 - Grensene: i rute under ett minutt, rødt fra fem minutter.

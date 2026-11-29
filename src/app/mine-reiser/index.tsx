@@ -12,14 +12,14 @@ import { useTheme } from '@/hooks/use-theme';
 import { log } from '@/logging/logger';
 import type { SavedTrip } from '@/model/types';
 import { AIRPORT_COACH, lineEntry, withExcluded, withoutExcluded } from '@/network/lines';
-import type { Network } from '@/network/types';
 import { loadExcludedLines, saveExcludedLines } from '@/storage/excluded-lines';
 import { rebuildStale, staleTrips } from '@/storage/rebuild';
-import { loadTripNetwork, loadTrips } from '@/storage/trips';
+import { loadNetworkSummary, loadTrips, type NetworkSummary } from '@/storage/trips';
 
 interface Shown {
   trips: SavedTrip[];
-  networks: Record<string, Network | null>;
+  /** What is noted of the network of each trip. The networks themselves are not read for the list. */
+  networks: Record<string, NetworkSummary | null>;
   excluded: string[];
   /** The trips whose network was built with another list of lines than the one that stands. */
   stale: string[];
@@ -27,8 +27,8 @@ interface Shown {
 
 async function read(): Promise<Shown> {
   const [trips, excluded] = await Promise.all([loadTrips(), loadExcludedLines()]);
-  const networks: Record<string, Network | null> = {};
-  for (const trip of trips) networks[trip.id] = await loadTripNetwork(trip.id);
+  const networks: Record<string, NetworkSummary | null> = {};
+  for (const trip of trips) networks[trip.id] = await loadNetworkSummary(trip.id);
   return { trips, networks, excluded, stale: (await staleTrips(trips)).map((trip) => trip.id) };
 }
 

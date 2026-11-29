@@ -1,5 +1,5 @@
 import { ENTUR_VEHICLES_URL } from '@/config';
-import { fetchVehiclePositions, toStopLocations, toVehiclePositions, type VehiclesResponse } from '@/entur/vehicles';
+import { fetchJourneyVehicles, fetchVehiclePositions, toStopLocations, toVehiclePositions, type VehiclesResponse } from '@/entur/vehicles';
 import { setLogSinks } from '@/logging/logger';
 
 beforeEach(() => setLogSinks([]));
@@ -77,6 +77,24 @@ describe('fetchVehiclePositions', () => {
     expect(found.map((v) => v.line)).toEqual(['410']);
     expect(asked[0].url).toBe(ENTUR_VEHICLES_URL);
     expect(asked[0].body.variables).toEqual({ codespace: 'SKY', maxAge: 'PT2M' });
+  });
+});
+
+describe('fetchJourneyVehicles', () => {
+  it('asks for the vehicles of the given journeys alone, each once, and for nothing when there are none', async () => {
+    const asked: { url: string; body: { variables: unknown } }[] = [];
+    const fetchImpl = (async (url: string, init: { body: string }) => {
+      asked.push({ url, body: JSON.parse(init.body) });
+      return { ok: true, status: 200, json: async () => ({ data: { vehicles: [vehicle('410')] } }) };
+    }) as unknown as typeof fetch;
+
+    expect(await fetchJourneyVehicles([], { fetchImpl })).toEqual([]);
+    expect(asked).toEqual([]);
+
+    const found = await fetchJourneyVehicles(['SKY:ServiceJourney:1', 'SKY:ServiceJourney:2', 'SKY:ServiceJourney:1'], { fetchImpl });
+    expect(found.map((v) => v.line)).toEqual(['410']);
+    expect(asked[0].url).toBe(ENTUR_VEHICLES_URL);
+    expect(asked[0].body.variables).toEqual({ journeys: [{ id: 'SKY:ServiceJourney:1' }, { id: 'SKY:ServiceJourney:2' }], maxAge: 'PT2M' });
   });
 });
 

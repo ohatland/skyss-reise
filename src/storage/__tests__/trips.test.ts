@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setLogSinks } from '@/logging/logger';
 import { COMMUTE, HOME, WORK, tripIdOf } from '@/model/places';
 import type { SavedTrip } from '@/model/types';
-import { buildNetwork, DEFAULT_LIMITS } from '@/network/build';
+import { buildNetwork, DEFAULT_LIMITS, fetchLines } from '@/network/build';
 import { DEFAULT_EXCLUDED, isBuiltWith } from '@/network/lines';
 import { accessFor, endsOf } from '@/network/trip';
 import type { Network, NetworkPattern } from '@/network/types';
@@ -14,6 +14,7 @@ import {
   forgetTrips,
   LEGACY_NETWORK_KEY,
   loadLastTrip,
+  loadNetworkSummary,
   loadStoredTripNetwork,
   loadTripNetwork,
   loadTrips,
@@ -23,7 +24,7 @@ import {
   saveTripNetwork,
 } from '@/storage/trips';
 
-jest.mock('@/network/build', () => ({ ...jest.requireActual('@/network/build'), buildNetwork: jest.fn() }));
+jest.mock('@/network/build', () => ({ ...jest.requireActual('@/network/build'), buildNetwork: jest.fn(), fetchLines: jest.fn(async () => ({ points: new Map(), patterns: [] })) }));
 
 const storage = AsyncStorage as jest.Mocked<typeof AsyncStorage>;
 const pattern = (line: string, lineId = `SKY:Line:${line}`): NetworkPattern => ({ id: `p-${line}`, line, lineId, mode: 'bus', stops: ['a', 'b'], arrive: [0, 60], depart: [0, 60] });
@@ -140,7 +141,7 @@ describe('the move from the one network to saved trips', () => {
     reopen();
     expect(await loadTrips()).toEqual([]);
     // The network went with the trip, also where it had not been moved yet.
-    expect(await keys()).toEqual(['trips:v1']);
+    expect(await keys()).toEqual(['trip-built:v1', 'trips:v1']);
   });
 
   it('never gives the old network to another trip', async () => {
@@ -225,6 +226,47 @@ describe('the saved trips', () => {
     expect(await loadTripNetwork(cabin.id)).toBeNull();
   });
 
+  it('tell a list what their network is without the network being read', async () => {
+    await saveTrip(cabin, { ...cabinNetwork, excluded: ['Flybussen', '410'] });
+    reopen();
+    storage.getItem.mockClear();
+    expect(await loadNetworkSummary(cabin.id)).toEqual({ lines: 1, builtAt: cabinNetwork.builtAt, excluded: ['Flybussen', '410'] });
+    expect(storage.getItem.mock.calls.map(([key]) => key)).toEqual(['trip-built:v1']);
+    // A trip with no network has none, and a deleted one is forgotten.
+    await saveTrip({ ...cabin, id: 't-2' });
+    expect(await loadNetworkSummary('t-2')).toBeNull();
+    await deleteTrip(cabin.id);
+    expect(await stored('trip-built:v1')).toEqual({ 't-2': null });
+  });
+
+  it('note what a network from before this was noted is, the first time a list asks', async () => {
+    await AsyncStorage.setItem(LEGACY_NETWORK_KEY, JSON.stringify(legacy));
+    expect(await loadNetworkSummary('jobb')).toEqual({ lines: 3, builtAt: legacy.builtAt, excluded: DEFAULT_EXCLUDED });
+    expect(await stored('trip-built:v1')).toEqual({ jobb: { lines: 3, builtAt: legacy.builtAt, excluded: DEFAULT_EXCLUDED } });
+  });
+
+  it('are built again with how the lines run fetched once for all of them', async () => {
+    await saveTrip(cabin, { ...cabinNetwork, excluded: [] });
+    await saveTrip({ ...cabin, id: 't-2' }, { ...cabinNetwork, excluded: [] });
+    (buildNetwork as jest.Mock).mockResolvedValue(network(['9'], { ends: { from: cabin.from, to: cabin.to }, excluded: DEFAULT_EXCLUDED }));
+    await rebuildStale(await loadTrips());
+    expect(fetchLines).toHaveBeenCalledTimes(1);
+    expect(buildNetwork).toHaveBeenCalledTimes(2);
+    expect((buildNetwork as jest.Mock).mock.calls.every(([deps]) => deps.every !== undefined)).toBe(true);
+    expect(await staleTrips(await loadTrips())).toEqual([]);
+    // With nothing to build, nothing is fetched.
+    await rebuildStale(await loadTrips());
+    expect(fetchLines).toHaveBeenCalledTimes(1);
+  });
+
+  it('take what the old engine kept off the phone', async () => {
+    await AsyncStorage.setItem('alternatives:v4', '[]');
+    await AsyncStorage.setItem('mapping-settings:v1', '{}');
+    await loadTrips();
+    await Promise.resolve();
+    expect(await keys()).toEqual(['trips:v1']);
+  });
+
   it('are deleted with their network, and the others are left alone', async () => {
     await AsyncStorage.setItem(LEGACY_NETWORK_KEY, JSON.stringify(legacy));
     await saveTrip(cabin, cabinNetwork);
@@ -232,7 +274,7 @@ describe('the saved trips', () => {
     expect(await deleteTrip(cabin.id)).toEqual([COMMUTE]);
     expect(await loadTripNetwork(cabin.id)).toBeNull();
     reopen();
-    expect(await keys()).toEqual(['trip-network:v1:jobb', 'trips:v1']);
+    expect(await keys()).toEqual(['trip-built:v1', 'trip-network:v1:jobb', 'trips:v1']);
     expect(await loadTripNetwork(cabin.id)).toBeNull();
     expect((await loadTripNetwork('jobb'))?.lines).toEqual(legacy.lines);
   });
@@ -243,7 +285,7 @@ describe('the saved trips', () => {
     await saveTripNetwork('jobb', network(['1'], { ends: { from: HOME, to: WORK } }));
     reopen();
     expect((await loadTripNetwork('jobb'))?.lines).toEqual(['1']);
-    expect(await keys()).toEqual(['trip-network:v1:jobb', 'trips:v1']);
+    expect(await keys()).toEqual(['trip-built:v1', 'trip-network:v1:jobb', 'trips:v1']);
   });
 
   it('are read without what is no trip, and are none when the list cannot be read', async () => {

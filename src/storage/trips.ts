@@ -4,6 +4,7 @@ import { log } from '@/logging/logger';
 import { COMMUTE } from '@/model/places';
 import type { Place, SavedTrip } from '@/model/types';
 import type { Network } from '@/network/types';
+import { excludedOf } from '@/network/lines';
 import { withoutExcludedLines } from '@/storage/excluded-lines';
 
 const TRIPS_KEY = 'trips:v1';
@@ -15,6 +16,58 @@ const networkKey = (id: string) => `trip-network:v1:${id}`;
  * network of the trip the app began with, see `COMMUTE`.
  */
 export const LEGACY_NETWORK_KEY = 'network:v1';
+
+/** What is noted of each network, so that a list of the trips need not read the networks. */
+const BUILT_KEY = 'trip-built:v1';
+/** What the engine before the route network kept, which nothing reads any more. */
+const OLD_KEYS = ['alternatives:v1', 'alternatives:v2', 'alternatives:v3', 'alternatives:v4', 'mapping-settings:v1'];
+
+/** What a list tells of a network: how many lines, when it was built, and the list of lines never wanted that it was built with. */
+export interface NetworkSummary {
+  lines: number;
+  builtAt: string;
+  excluded: string[];
+}
+
+const summaryOf = (network: Network): NetworkSummary => ({ lines: network.lines.length, builtAt: network.builtAt, excluded: excludedOf(network) });
+
+/** What is noted so far, by trip. Null for a trip known to have no network. Undefined until it has been read from the phone. */
+let built: Record<string, NetworkSummary | null> | undefined;
+
+async function loadBuilt(): Promise<Record<string, NetworkSummary | null>> {
+  if (built) return built;
+  let found: Record<string, NetworkSummary | null> = {};
+  try {
+    const stored: unknown = JSON.parse((await AsyncStorage.getItem(BUILT_KEY)) ?? '{}');
+    if (stored && typeof stored === 'object' && !Array.isArray(stored)) found = stored as Record<string, NetworkSummary | null>;
+  } catch (error) {
+    log.error(error, { where: 'loadBuilt' });
+  }
+  built ??= found;
+  return built;
+}
+
+/** Notes what a network is, or that the trip has none, or with `undefined` that the trip is gone. Never throws: what is noted can be worked out again. */
+async function note(id: string, network: Network | null | undefined): Promise<void> {
+  const next = { ...(await loadBuilt()) };
+  if (network === undefined) delete next[id];
+  else next[id] = network && summaryOf(network);
+  built = next;
+  await AsyncStorage.setItem(BUILT_KEY, JSON.stringify(next)).catch((error: unknown) => log.error(error, { where: 'note' }));
+}
+
+/**
+ * What a list tells of the network of a saved trip, without reading the
+ * network. Null when none is built. For a network from before this was noted,
+ * the network is read once, and noted.
+ */
+export async function loadNetworkSummary(id: string): Promise<NetworkSummary | null> {
+  const known = (await loadBuilt())[id];
+  if (known !== undefined) return known;
+  const network = await loadStoredTripNetwork(id);
+  await note(id, network);
+  return network && summaryOf(network);
+}
 
 /** The trips as they are now. Undefined until they have been read from the phone. */
 let trips: SavedTrip[] | undefined;
@@ -44,6 +97,8 @@ export async function loadTrips(): Promise<SavedTrip[]> {
   let found: SavedTrip[];
   try {
     const stored = await AsyncStorage.getItem(TRIPS_KEY);
+    // Once per start, and not waited for: what the old engine kept is taken off the phone.
+    void AsyncStorage.multiRemove(OLD_KEYS).catch((error: unknown) => log.error(error, { where: 'loadTrips.oldKeys' }));
     if (stored === null) {
       found = [COMMUTE];
       // The trip is the first one also when it cannot be written just now. It is then made again the next time.
@@ -101,6 +156,7 @@ async function putBack(id: string, had: Network | null): Promise<void> {
     if (had) await AsyncStorage.setItem(networkKey(id), JSON.stringify(had));
     else await AsyncStorage.removeItem(networkKey(id));
     networks.set(id, had);
+    await note(id, had);
   } catch (error) {
     log.error(error, { where: 'saveTrip.putBack' });
   }
@@ -111,6 +167,7 @@ export async function deleteTrip(id: string): Promise<SavedTrip[]> {
   const next = (await loadTrips()).filter((one) => one.id !== id);
   await writeTrips(next);
   networks.set(id, null);
+  await note(id, undefined);
   try {
     await AsyncStorage.multiRemove([networkKey(id), ...(id === COMMUTE.id ? [LEGACY_NETWORK_KEY] : [])]);
     if ((await AsyncStorage.getItem(LAST_KEY)) === id) await AsyncStorage.removeItem(LAST_KEY);
@@ -167,6 +224,7 @@ export async function loadTripNetwork(id: string): Promise<Network | null> {
 export async function saveTripNetwork(id: string, network: Network): Promise<void> {
   await AsyncStorage.setItem(networkKey(id), JSON.stringify(network));
   networks.set(id, network);
+  await note(id, network);
   // The network from before trips could be saved is that of this trip, and is now replaced.
   if (id === COMMUTE.id) await AsyncStorage.removeItem(LEGACY_NETWORK_KEY).catch((error: unknown) => log.error(error, { where: 'saveTripNetwork' }));
 }
@@ -193,5 +251,6 @@ export async function rememberLastTrip(id: string): Promise<void> {
 /** Forgets what is held in memory, so that a test starts from what is stored. */
 export function forgetTrips(): void {
   trips = undefined;
+  built = undefined;
   networks.clear();
 }

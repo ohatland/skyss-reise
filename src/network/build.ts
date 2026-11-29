@@ -119,6 +119,8 @@ export interface BuildDeps {
   excluded?: string[];
   /** Leaves `network_built` out of the log, for a caller that logs the building itself. */
   silent?: boolean;
+  /** How every line runs, from `fetchLines` with the same list, when the caller builds several networks and has fetched it once. */
+  every?: LineNetwork;
 }
 
 /** What the airport coaches are called at Entur. */
@@ -130,7 +132,7 @@ const AIRPORT_COACH_NAME = 'Flybuss';
  * they never want. A line on the list is left out here, before the lines that
  * lead through are chosen, so that the fastest way is one the traveller would take.
  */
-async function fetchLines(excluded: string[], options?: EnturQueryOptions): Promise<LineNetwork> {
+export async function fetchLines(excluded: string[], options?: EnturQueryOptions): Promise<LineNetwork> {
   const ticket = await fetchLineNetwork(TICKET_AUTHORITIES, options);
   const points = new Map(ticket.points);
   let patterns = ticket.patterns;
@@ -179,7 +181,7 @@ export async function buildNetwork(deps: BuildDeps = {}): Promise<Network> {
   const excluded = deps.excluded ?? DEFAULT_EXCLUDED;
 
   progress('lines');
-  const every = await fetchLines(excluded, deps.entur);
+  const every = deps.every ?? (await fetchLines(excluded, deps.entur));
 
   const ends = deps.ends && {
     from: await resolveStop(deps.ends.from, every.points, deps.entur),

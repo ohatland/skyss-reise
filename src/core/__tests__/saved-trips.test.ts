@@ -24,8 +24,8 @@ describe('a saved trip in the list', () => {
   });
 
   it('tells how many lines its network has and when it was built, by the date in Norway', () => {
-    expect(networkLine(network)).toBe('2 linjer · bygget 29. nov.');
-    expect(networkLine({ lines: ['3'], builtAt: '2026-05-31T22:30:00Z' })).toBe('1 linje · bygget 1. juni');
+    expect(networkLine({ lines: network.lines.length, builtAt: network.builtAt })).toBe('2 linjer · bygget 29. nov.');
+    expect(networkLine({ lines: 1, builtAt: '2026-05-31T22:30:00Z' })).toBe('1 linje · bygget 1. juni');
     expect(networkLine(null)).toBe('Rutenettet er ikke bygget');
     expect(shortDate('2026-12-31T23:30:00Z')).toBe('1. jan.');
   });

@@ -104,6 +104,39 @@ export async function fetchVehiclePositions(lines: string[] | null, options: Ent
   return toVehiclePositions(response, lines);
 }
 
+const JOURNEY_VEHICLES_QUERY = `
+  query JourneyVehicles($journeys: [ServiceJourneyIdAndDate], $maxAge: Duration!) {
+    vehicles(serviceJourneyIdAndDates: $journeys, maxDataAge: $maxAge) {
+      vehicleId
+      lastUpdated
+      delay
+      bearing
+      destinationName
+      line { publicCode }
+      serviceJourney { id date }
+      location { latitude longitude }
+    }
+  }
+`;
+
+/**
+ * Where the vehicles on the given journeys are now: those that reported
+ * within the last two minutes. The service is asked for these journeys alone,
+ * which is a fraction of all of the operator's vehicles. No date is given with
+ * a journey: the caller tells the day of the one it means from the answer.
+ */
+export async function fetchJourneyVehicles(serviceJourneyIds: string[], options: EnturQueryOptions = {}): Promise<VehiclePosition[]> {
+  const ids = [...new Set(serviceJourneyIds)];
+  if (ids.length === 0) return [];
+  const response = await enturQuery<VehiclesResponse>(
+    'journey_vehicles',
+    JOURNEY_VEHICLES_QUERY,
+    { journeys: ids.map((id) => ({ id })), maxAge: 'PT2M' },
+    { ...options, url: ENTUR_VEHICLES_URL },
+  );
+  return toVehiclePositions(response, null);
+}
+
 /** Where a stop is. */
 export interface StopLocation {
   id: string;

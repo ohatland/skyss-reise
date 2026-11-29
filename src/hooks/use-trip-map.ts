@@ -5,7 +5,7 @@ import { rowsOnMap, tripRoute, vehiclesOfTrip, type TripOnMap, type TripRoute } 
 import { keepsTimetable, type RideRow } from '@/core/trips';
 import { isAborted } from '@/entur/client';
 import { fetchJourneySections } from '@/entur/geometry';
-import { fetchVehiclePositions, type VehiclePosition } from '@/entur/vehicles';
+import { fetchJourneyVehicles, type VehiclePosition } from '@/entur/vehicles';
 import { useActive } from '@/hooks/use-active';
 import { log } from '@/logging/logger';
 
@@ -93,7 +93,9 @@ export function useTripMap(trip: TripOnMap | null): TripMapState {
     looking.current?.abort();
     const current = new AbortController();
     looking.current = current;
-    fetchVehiclePositions(null, { signal: current.signal })
+    // Only the vehicles of the trip are asked for, and of those only the ones that report.
+    const journeys = rides.filter((ride) => !keepsTimetable(ride.mode)).map((ride) => ride.serviceJourneyId);
+    fetchJourneyVehicles(journeys, { signal: current.signal })
       .then((all) => {
         if (current.signal.aborted) return;
         setState({ vehicles: vehiclesOfTrip(rides, all), failed: false, at: new Date().toISOString() });

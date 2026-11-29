@@ -16,9 +16,9 @@ export function placesLine(trip: TripEnds): string {
 }
 
 /** What a list tells of the network of a trip: "94 linjer · bygget 29. nov.". */
-export function networkLine(network: Pick<Network, 'lines' | 'builtAt'> | null): string {
+export function networkLine(network: { lines: number; builtAt: string } | null): string {
   if (!network) return 'Rutenettet er ikke bygget';
-  const lines = network.lines.length;
+  const { lines } = network;
   return `${lines} ${lines === 1 ? 'linje' : 'linjer'} · bygget ${shortDate(network.builtAt)}`;
 }
 

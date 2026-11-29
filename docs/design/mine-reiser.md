@@ -59,6 +59,7 @@ På grenen `mine-reiser`. Det som står over, er fulgt. Hva som ble prøvd, stå
 | `trips:v1` | Listen over lagrede reiser, i brukerens rekkefølge |
 | `trip-network:v1:<id>` | Rutenettet for én reise, omtrent en halv megabyte |
 | `excluded-lines:v1` | Linjene brukeren aldri vil ha. Finnes ikke før listen endres |
+| `trip-built:v1` | Det listen viser om hvert rutenett: antall linjer, når det ble bygget og linjelisten det ble bygget med. Slik leser ikke listen selve rutenettene |
 | `last-trip:v1` | Den lagrede reisen forsiden viste sist |
 | `network:v1` | Det gamle nettet. Flyttes til `trip-network:v1:jobb` og slettes |
 
@@ -113,3 +114,9 @@ Stedene i en lagret reise logges ikke, og navnet på reisen logges ikke.
 - Om reisene skal kunne flyttes opp og ned i listen. De står i den rekkefølgen de ble laget.
 - Om andre lagrede reiser enn jobbreisen skal logges fullt ut. Det ville røpe stedene.
 - Om «Flybussen» også skal gjelde flybusser andre steder i landet, om en reise legges dit.
+
+## Endret 29. november 2026: etter kodegjennomgang
+
+- **Listen leser ikke rutenettene.** Linjetall, byggedato og linjelisten et rutenett ble bygget med, noteres i `trip-built:v1` når nettet lagres. For et nett fra før dette leses nettet én gang, og noteres.
+- **Ombygging henter linjenettet én gang.** Når linjelisten endres, hentes hvordan alle linjene går én gang og deles av alle reisene som bygges på nytt.
+- **Nøklene til den gamle motoren fjernes** fra telefonen ved oppstart: `alternatives:v1`–`v4` og `mapping-settings:v1`.
