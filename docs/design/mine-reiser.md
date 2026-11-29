@@ -26,7 +26,7 @@ Før dette sto hjem og jobb skrevet i koden, og skjermen bak tannhjulet kunne ba
 
 - **Ett valg per lagret reise**, pluss «Annen» som før.
 - **«Snu»** ved linjen «Krokåsskiftet → Jobb» velger retningen, i stedet for de to fanene «Til jobb» og «Fra jobb».
-- **Når appen åpnes** står retningen riktig vei etter klokken, som før, og forsiden åpner på reisen brukeren brukte sist.
+- **Når appen åpnes** står retningen riktig vei etter klokken, som før, og forsiden åpner på reisen brukeren brukte sist. Kommer brukeren tilbake til appen etter at klokken har passert 12, settes retningen etter klokken på nytt.
 - **Med én lagret reise** skal forsiden føles som før.
 
 ### Overgangen
@@ -48,6 +48,7 @@ På grenen `mine-reiser`. Det som står over, er fulgt. Hva som ble prøvd, stå
 
 - **Hvert rutenett bærer stedene sine selv** (`Network.ends`), slik nettet for en engangsreise gjorde fra før. En lagret reise (`SavedTrip`) er et navn, to steder og en id; nettet ligger under sin egen nøkkel.
 - **Reise-id-en sier retning og hva som kan logges, ikke hvilken reise det er.** `toWork` og `fromWork` er reisen mellom de to stedene som står i koden, slik den er lagret og snudd. `out` og `back` er enhver annen lagret reise, slik den er lagret og snudd. `oneOff` er engangsreisen. Hvilken lagret reise det gjelder, følger med som nettet selv eller som id i adressen (`?trip=…`).
+- **Reisen i koden er den samme begge veier.** Lagres den fra jobb til hjem, er den fortsatt `toWork` og `fromWork`, og `toWork` er alltid fra hjem til jobb. Den blir ikke en privat reise av at «Fra» og «Til» byttes.
 - **Navnene `toWork` og `fromWork` er beholdt** selv om de nå betyr «som lagret» og «snudd» for reisen i koden. Da leses loggen som før, og 533 tester kunne stå. `fastestSeconds.toWork` betyr fra–til i ethvert nett, som det gjorde for engangsreisen.
 - **Reisen om bord tar med seg nettet sitt**, også en lagret reise. Endres eller slettes reisen mens brukeren er om bord, går turen videre som den var. Økten ligger bare i minnet, som før.
 

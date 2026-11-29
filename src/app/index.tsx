@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -13,6 +13,7 @@ import { labelsOnEveryCard, opensTurnedRound } from '@/core/front-page';
 import { formatClock } from '@/core/time';
 import { SHOW_ON_MAP_HINT } from '@/core/trip-map';
 import type { PlannedTrip } from '@/core/trips';
+import { useActive } from '@/hooks/use-active';
 import { useNetworkPlan } from '@/hooks/use-network-plan';
 import { useTripGoing } from '@/hooks/use-on-board';
 import { useOneOff } from '@/hooks/use-one-off';
@@ -43,6 +44,19 @@ export default function BeforeDepartureScreen() {
   const [chosen, setChosen] = useState<string | null>(null);
   // Which way a saved trip goes: by the time of day when the app opens, until the traveller turns it round.
   const [back, setBack] = useState(() => opensTurnedRound(new Date()));
+  const [showHidden, setShowHidden] = useState(false);
+  // The way the clock gave last. When the app is come back to after noon has passed, the clock decides again,
+  // and until then a trip the traveller has turned round stays turned.
+  const byClock = useRef(back);
+  const active = useActive();
+  useEffect(() => {
+    if (!active) return;
+    const now = opensTurnedRound(new Date());
+    if (now === byClock.current) return;
+    byClock.current = now;
+    setBack(now);
+    setShowHidden(false);
+  }, [active]);
   // Until the traveller chooses, the saved trip shown last, and the first one when that is gone.
   const saved = chosen === ONE_OFF ? null : (trips?.find((trip) => trip.id === chosen) ?? trips?.find((trip) => trip.id === last) ?? trips?.[0] ?? null);
   const isOneOff = chosen === ONE_OFF;
@@ -54,7 +68,6 @@ export default function BeforeDepartureScreen() {
     ...(trips?.length === 0 ? [{ id: NO_TRIPS, label: 'Mine reiser' }] : (trips ?? []).map((trip) => ({ id: trip.id, label: trip.name }))),
     ...(trips ? [{ id: ONE_OFF, label: 'Annen' }] : []),
   ];
-  const [showHidden, setShowHidden] = useState(false);
   // The places the fields of the one-off trip were opened with. Null while they are closed.
   const [editing, setEditing] = useState<TripEnds | null>(null);
   const oneOff = useOneOff(isOneOff);

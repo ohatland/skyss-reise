@@ -46,7 +46,8 @@ export async function loadTrips(): Promise<SavedTrip[]> {
     const stored = await AsyncStorage.getItem(TRIPS_KEY);
     if (stored === null) {
       found = [COMMUTE];
-      await AsyncStorage.setItem(TRIPS_KEY, JSON.stringify(found));
+      // The trip is the first one also when it cannot be written just now. It is then made again the next time.
+      await AsyncStorage.setItem(TRIPS_KEY, JSON.stringify(found)).catch((error: unknown) => log.error(error, { where: 'loadTrips.first' }));
     } else {
       const list: unknown = JSON.parse(stored);
       found = Array.isArray(list) ? list.filter(isTrip) : [];
@@ -73,17 +74,36 @@ export function newTripId(now: Date = new Date()): string {
 
 /**
  * Saves a trip: in place of the one with its id, or last in the list when it
- * is new. With a network, that is saved as the trip's network first, so that
- * a trip is never left with the network of other places. Without one, the
- * network the trip has is kept: only the name has changed. Throws when storage
- * cannot be written, such as when it is full; the trip is then as it was.
+ * is new. With a network, that is saved as the trip's network first: it is the
+ * large one, and the one there may be no room for. When the list cannot be
+ * written after it, the network the trip had is put back, so that a trip is
+ * not left with the network of other places. Without a network, the one the
+ * trip has is kept: only the name has changed. Throws when storage cannot be
+ * written, such as when it is full; the trip is then as it was.
  */
 export async function saveTrip(trip: SavedTrip, network?: Network): Promise<SavedTrip[]> {
   const before = await loadTrips();
+  const had = network ? await loadStoredTripNetwork(trip.id) : null;
   if (network) await saveTripNetwork(trip.id, network);
   const next = before.some((one) => one.id === trip.id) ? before.map((one) => (one.id === trip.id ? trip : one)) : [...before, trip];
-  await writeTrips(next);
+  try {
+    await writeTrips(next);
+  } catch (error) {
+    if (network) await putBack(trip.id, had);
+    throw error;
+  }
   return next;
+}
+
+/** Gives a trip the network it had before one was saved in its place. When that cannot be done either, the new one stands. */
+async function putBack(id: string, had: Network | null): Promise<void> {
+  try {
+    if (had) await AsyncStorage.setItem(networkKey(id), JSON.stringify(had));
+    else await AsyncStorage.removeItem(networkKey(id));
+    networks.set(id, had);
+  } catch (error) {
+    log.error(error, { where: 'saveTrip.putBack' });
+  }
 }
 
 /** Deletes a trip, and its network with it. Throws when storage cannot be written. */

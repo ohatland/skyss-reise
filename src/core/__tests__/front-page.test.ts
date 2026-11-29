@@ -16,6 +16,7 @@ import {
 } from '@/core/front-page';
 import type { PlannedTrip, RideRow, Transfer, WalkRow } from '@/core/trips';
 import { COMMUTE, HERE, WORK, isBack, isPrivate, tripIdOf } from '@/model/places';
+import { endsOf } from '@/network/trip';
 import { placeRef } from '@/model/types';
 
 const work = { id: 'place:work', name: 'Jobb' };
@@ -88,13 +89,22 @@ describe('opensTurnedRound', () => {
     expect(tripIdOf(ends, opensTurnedRound(new Date('2026-11-30T16:00:00+01:00')))).toBe('fromWork');
   });
 
+  it('gives that trip the same names when it is saved from work to home: the name tells where it goes', () => {
+    const turned = { from: COMMUTE.to, to: COMMUTE.from };
+    expect(tripIdOf(turned, false)).toBe('fromWork');
+    expect(tripIdOf(turned, true)).toBe('toWork');
+    // The places are the same two either way, so the trip is found the right way round.
+    expect(endsOf({ ends: turned }, 'toWork')).toEqual({ from: COMMUTE.from, to: COMMUTE.to });
+    expect(endsOf({ ends: turned }, 'fromWork')).toEqual(turned);
+    expect(endsOf({ ends: { from: COMMUTE.from, to: COMMUTE.to } }, 'fromWork')).toEqual(turned);
+  });
+
   it('gives any other saved trip a name that tells the way only', () => {
     const ends = { from: { id: 'a', name: 'Hjemme' }, to: { id: 'b', name: 'Hytta' } };
     expect(tripIdOf(ends, opensTurnedRound(new Date('2026-11-30T07:00:00+01:00')))).toBe('out');
     expect(tripIdOf(ends, opensTurnedRound(new Date('2026-11-30T16:00:00+01:00')))).toBe('back');
     // The places in the code with one of them changed are the traveller's own.
     expect(tripIdOf({ from: COMMUTE.from, to: { ...COMMUTE.to, coordinates: { latitude: 60.3, longitude: 5.3 } } }, false)).toBe('out');
-    expect(tripIdOf({ from: COMMUTE.to, to: COMMUTE.from }, false)).toBe('out');
     expect([isPrivate('toWork'), isPrivate('fromWork'), isPrivate('out'), isPrivate('back'), isPrivate('oneOff')]).toEqual([false, false, true, true, true]);
     expect([isBack('toWork'), isBack('fromWork'), isBack('out'), isBack('back'), isBack('oneOff')]).toEqual([false, true, false, true, false]);
   });

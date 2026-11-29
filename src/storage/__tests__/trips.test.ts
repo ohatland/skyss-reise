@@ -3,12 +3,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setLogSinks } from '@/logging/logger';
 import { COMMUTE, HOME, WORK, tripIdOf } from '@/model/places';
 import type { SavedTrip } from '@/model/types';
-import { DEFAULT_LIMITS } from '@/network/build';
+import { buildNetwork, DEFAULT_LIMITS } from '@/network/build';
 import { DEFAULT_EXCLUDED, isBuiltWith } from '@/network/lines';
 import { accessFor, endsOf } from '@/network/trip';
 import type { Network, NetworkPattern } from '@/network/types';
 import { forgetExcludedLines, loadExcludedLines, saveExcludedLines } from '@/storage/excluded-lines';
-import { staleTrips } from '@/storage/rebuild';
+import { rebuildStale, staleTrips } from '@/storage/rebuild';
 import {
   deleteTrip,
   forgetTrips,
@@ -22,6 +22,8 @@ import {
   saveTrip,
   saveTripNetwork,
 } from '@/storage/trips';
+
+jest.mock('@/network/build', () => ({ ...jest.requireActual('@/network/build'), buildNetwork: jest.fn() }));
 
 const storage = AsyncStorage as jest.Mocked<typeof AsyncStorage>;
 const pattern = (line: string, lineId = `SKY:Line:${line}`): NetworkPattern => ({ id: `p-${line}`, line, lineId, mode: 'bus', stops: ['a', 'b'], arrive: [0, 60], depart: [0, 60] });
@@ -41,6 +43,15 @@ const cabin: SavedTrip = { id: 't-1', name: 'Hytta', from: { id: 'a', name: 'Hje
 const cabinNetwork = network(['3'], { ends: { from: cabin.from, to: cabin.to } });
 const keys = async () => [...(await AsyncStorage.getAllKeys())].sort();
 const stored = async (key: string) => JSON.parse((await AsyncStorage.getItem(key)) ?? 'null') as unknown;
+/** The next time the list of trips is written, it fails, while a network is written as it should be. */
+const failListOnce = () => {
+  const real = storage.setItem.getMockImplementation()!;
+  storage.setItem.mockImplementation((key, ...rest) => {
+    if (key !== 'trips:v1') return real(key, ...rest);
+    storage.setItem.mockImplementation(real);
+    return Promise.reject(new Error('fullt'));
+  });
+};
 /** The app is opened again: nothing is held in memory. */
 const reopen = () => {
   forgetTrips();
@@ -177,6 +188,41 @@ describe('the saved trips', () => {
     await expect(saveTrip({ ...cabin, to: { id: 'c', name: 'Naustet' } }, network(['9']))).rejects.toThrow('fullt');
     expect(await loadTrips()).toEqual([COMMUTE, cabin]);
     expect(await loadTripNetwork(cabin.id)).toEqual(cabinNetwork);
+  });
+
+  it('keep the network they had when the list cannot be written after the new one', async () => {
+    await saveTrip(cabin, cabinNetwork);
+    failListOnce();
+    await expect(saveTrip({ ...cabin, to: { id: 'c', name: 'Naustet' } }, network(['9']))).rejects.toThrow('fullt');
+    expect(await loadTrips()).toEqual([COMMUTE, cabin]);
+    expect(await loadTripNetwork(cabin.id)).toEqual(cabinNetwork);
+    reopen();
+    expect(await loadTripNetwork(cabin.id)).toEqual(cabinNetwork);
+  });
+
+  it('are left with no network when a new trip cannot be added to the list', async () => {
+    await loadTrips();
+    failListOnce();
+    await expect(saveTrip(cabin, cabinNetwork)).rejects.toThrow('fullt');
+    expect(await loadTrips()).toEqual([COMMUTE]);
+    expect(await loadTripNetwork(cabin.id)).toBeNull();
+  });
+
+  it('are "Jobb" on a phone with no list also when the list cannot be written', async () => {
+    storage.setItem.mockRejectedValueOnce(new Error('fullt'));
+    expect(await loadTrips()).toEqual([COMMUTE]);
+  });
+
+  it('get no network from a rebuild that ends after they are deleted', async () => {
+    await saveTrip(cabin, { ...cabinNetwork, excluded: [] });
+    const built = network(['9'], { ends: { from: cabin.from, to: cabin.to } });
+    (buildNetwork as jest.Mock).mockImplementationOnce(async () => {
+      await deleteTrip(cabin.id);
+      return built;
+    });
+    await rebuildStale(await loadTrips());
+    expect(await keys()).not.toContain(`trip-network:v1:${cabin.id}`);
+    expect(await loadTripNetwork(cabin.id)).toBeNull();
   });
 
   it('are deleted with their network, and the others are left alone', async () => {

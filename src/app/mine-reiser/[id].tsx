@@ -29,6 +29,9 @@ const STEPS: Record<BuildProgress['step'], string> = {
 
 const minutes = (seconds: number | null) => (seconds === null ? 'ingen vei' : `${Math.round(seconds / 60)} min`);
 
+/** What the address of the screen has in place of an id for a trip that is not made yet. */
+const NEW_TRIP = 'ny';
+
 /** What the screen is doing that the traveller waits for. */
 type Busy = { what: 'saving' | 'building' | 'deleting'; step: BuildProgress['step'] | null };
 
@@ -49,6 +52,8 @@ export default function SavedTripScreen() {
   const [busy, setBusy] = useState<Busy | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  // The address names a trip that is not saved: one that has been deleted.
+  const [gone, setGone] = useState(false);
   const work = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -58,6 +63,7 @@ export default function SavedTripScreen() {
       const trip = tripOfRoute(trips, id);
       const built = trip ? await loadTripNetwork(trip.id) : null;
       if (!current) return;
+      setGone(trip === null && id !== NEW_TRIP);
       setSaved(trip);
       setNetwork(built);
       setRecent(used);
@@ -138,8 +144,9 @@ export default function SavedTripScreen() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
-      <ScreenHeader title={saved === undefined ? '' : saved ? saved.name : 'Ny reise'} />
-      {saved !== undefined && (
+      <ScreenHeader title={saved === undefined ? '' : saved ? saved.name : gone ? 'Reisen finnes ikke' : 'Ny reise'} />
+      {gone && <Text style={[styles.body, styles.gone, { color: theme.textSecondary }]}>Reisen er slettet. Gå tilbake til Mine reiser for å lage en ny.</Text>}
+      {saved !== undefined && !gone && (
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={[styles.field, { borderColor: theme.border }]}>
             <Text style={[styles.label, styles.fieldLabel, { color: theme.textMuted }]}>Navn</Text>
@@ -269,4 +276,5 @@ const styles = StyleSheet.create({
   choices: { flexDirection: 'row', gap: Spacing.two },
   choice: { flex: 1, alignItems: 'center', borderWidth: 1, borderRadius: Radius.control, paddingVertical: Spacing.two },
   dimmed: { opacity: 0.5 },
+  gone: { paddingHorizontal: Spacing.four },
 });

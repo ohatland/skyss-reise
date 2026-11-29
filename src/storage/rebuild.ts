@@ -4,7 +4,7 @@ import { buildNetwork, type BuildProgress } from '@/network/build';
 import { isBuiltWith } from '@/network/lines';
 import type { Network } from '@/network/types';
 import { loadExcludedLines } from '@/storage/excluded-lines';
-import { loadStoredTripNetwork, saveTripNetwork } from '@/storage/trips';
+import { loadStoredTripNetwork, loadTrips, saveTripNetwork } from '@/storage/trips';
 
 interface Options {
   entur?: EnturQueryOptions;
@@ -29,7 +29,8 @@ export async function staleTrips(trips: SavedTrip[]): Promise<SavedTrip[]> {
 
 /**
  * Builds again the networks that were built with another list than the one
- * that stands, one trip at a time. A trip with no network is left with none.
+ * that stands, one trip at a time. A trip with no network is left with none,
+ * and a trip deleted while its network was built gets none.
  * Throws when Entur cannot be reached or storage cannot be written; the
  * networks built until then are saved.
  */
@@ -37,6 +38,8 @@ export async function rebuildStale(trips: SavedTrip[], options: Options = {}): P
   for (const trip of await staleTrips(trips)) {
     const network = await buildTripNetwork({ from: trip.from, to: trip.to }, options);
     if (options.entur?.signal?.aborted) return;
+    // Building takes seconds, and the traveller may have deleted the trip meanwhile.
+    if (!(await loadTrips()).some((one) => one.id === trip.id)) continue;
     await saveTripNetwork(trip.id, network);
   }
 }

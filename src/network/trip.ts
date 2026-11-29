@@ -12,8 +12,9 @@ import type { Access, Network } from '@/network/types';
  */
 export function endsOf(network: Pick<Network, 'ends'>, trip: TripId): TripEnds {
   if (trip === 'oneOff' && !network.ends) throw new Error('The network has no one-off trip');
-  const { from, to } = network.ends ?? COMMUTE;
-  return isBack(trip) ? { from: to, to: from } : { from, to };
+  const saved = network.ends ?? COMMUTE;
+  const { from, to } = saved;
+  return isBack(trip, saved) ? { from: to, to: from } : { from, to };
 }
 
 /** The stops a trip starts and ends at in the network, with the walks. */
