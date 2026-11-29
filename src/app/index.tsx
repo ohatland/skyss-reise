@@ -9,18 +9,18 @@ import { MarkButton } from '@/components/mark-button';
 import { PlaceFields } from '@/components/place-fields';
 import { TripSwitch } from '@/components/trip-type-switch';
 import { FontSize, Radius, Spacing } from '@/constants/theme';
-import { boardButtonText, defaultTripType, labelsOnEveryCard } from '@/core/front-page';
-import { boardingOf } from '@/core/on-board';
+import { defaultTripType, labelsOnEveryCard } from '@/core/front-page';
 import { formatClock } from '@/core/time';
+import { SHOW_ON_MAP_HINT } from '@/core/trip-map';
 import type { PlannedTrip } from '@/core/trips';
 import { useNetworkPlan } from '@/hooks/use-network-plan';
 import { useTripGoing } from '@/hooks/use-on-board';
 import { useOneOff } from '@/hooks/use-one-off';
 import { useTheme } from '@/hooks/use-theme';
+import { showTripOnMap } from '@/hooks/use-trip-map';
 import { frontPageSnapshot } from '@/logging/mark';
 import type { Place, TripEnds, TripId } from '@/model/types';
 import { isHere, leadsThrough, tripLine } from '@/network/one-off';
-import { onBoardStore } from '@/onboard/store';
 
 /**
  * The front page, "Før avreise": one card per bus the traveller can board next
@@ -80,12 +80,10 @@ export default function BeforeDepartureScreen() {
 
   const muted = [styles.body, { color: theme.textSecondary }];
 
-  /** The traveller is on the first vehicle of this card: on board starts. */
-  const board = (trip: PlannedTrip) => {
-    const boarding = boardingOf(trip);
-    if (!boarding) return;
-    onBoardStore.start(tripType, boarding, new Date(), isOneOff ? (network ?? undefined) : undefined);
-    router.push('/om-bord');
+  /** A press on a card shows its trip on the map, where "Gå om bord" starts on board on its first vehicle. */
+  const showOnMap = (trip: PlannedTrip) => {
+    showTripOnMap({ trip, tripType, source: 'front', network: isOneOff ? (network ?? undefined) : undefined });
+    router.push('/reise');
   };
   // A trip the traveller left the on-board screen of is still going, and this is the way back to it.
   const tripGoing = useTripGoing();
@@ -220,7 +218,7 @@ export default function BeforeDepartureScreen() {
 
         {showing &&
           shown.map((trip, index) => (
-            <Pressable key={trip.cardKey} onPress={() => board(trip)} accessibilityRole="button" accessibilityHint={boardButtonText(trip) ?? undefined}>
+            <Pressable key={trip.cardKey} onPress={() => showOnMap(trip)} accessibilityRole="button" accessibilityHint={SHOW_ON_MAP_HINT}>
               <TripCard now={plan?.at}
                 trip={trip}
                 best={index === 0}
@@ -232,7 +230,7 @@ export default function BeforeDepartureScreen() {
 
         {showing &&
           justLeft.map((trip) => (
-            <Pressable key={trip.cardKey} onPress={() => board(trip)} accessibilityRole="button" accessibilityHint={boardButtonText(trip) ?? undefined}>
+            <Pressable key={trip.cardKey} onPress={() => showOnMap(trip)} accessibilityRole="button" accessibilityHint={SHOW_ON_MAP_HINT}>
               <TripCard now={plan?.at} trip={trip} best={false} showLabels={everyCardLabelled || shown.length === 0} showColumnHeadings={shown.length === 0} />
             </Pressable>
           ))}
@@ -253,7 +251,7 @@ export default function BeforeDepartureScreen() {
         {showing &&
           showHidden &&
           hidden.map((trip) => (
-            <Pressable key={trip.cardKey} onPress={() => board(trip)} accessibilityRole="button" accessibilityHint={boardButtonText(trip) ?? undefined}>
+            <Pressable key={trip.cardKey} onPress={() => showOnMap(trip)} accessibilityRole="button" accessibilityHint={SHOW_ON_MAP_HINT}>
               <TripCard now={plan?.at} trip={trip} best={false} showLabels={everyCardLabelled} showColumnHeadings={false} />
             </Pressable>
           ))}

@@ -612,6 +612,19 @@ Står igjen:
 - Om bord mot sentrum gir fortsatt svært mange kort bak «Vis flere» (135 i prøven).
 - Gangtiden er luftlinje ganger 1,3 i 1,25 m/s. Et kort med litt lengre gange enn tid rangeres ned selv om det rekkes med raske skritt.
 
+### Reisen i kartet (29. november 2026)
+
+Bygget på grenen `reisen-i-kartet` (fra `main` `9b7c384`). Ikke committet. Reglene og valgene står i [design/kart.md](design/kart.md), «Reisen i kartet».
+
+- Et trykk på et kort, på forsiden og om bord, åpner reisen i kartet (`src/app/reise.tsx`) i stedet for å starte om bord. «Gå om bord» nederst på kartet gjør det trykket gjorde før.
+- `src/core/trip-map.ts`: ren logikk. Reisens busser blant dem som melder posisjon, utsnittet av veien mellom to holdeplasser, tilbakefall til rette streker fra rutenettet, holdeplassene, og teksten om busser som ikke vises.
+- `src/entur/geometry.ts`: veien for hver tur fra reiseplanleggeren (`journeyPattern.stopToStopGeometries`), alle reisens turer i ett kall.
+- `src/hooks/use-trip-map.ts`: kortet som vises (holdt i minnet), veien hentet én gang, og bussenes posisjon hvert 15. sekund.
+- `src/components/vehicle-map.tsx`: streker (`Polyline`), utsnitt rundt gitte punkter og holdeplasser med navn. Markøren for bussen er ikke endret, og «Busser nå» bruker komponenten som før.
+- 35 suiter og 533 tester, mot 33 og 498.
+
+Prøvd i nettleseren ved 375 px. Kartet selv er ikke sett på telefon.
+
 ### Åpne spørsmål til brukeren
 
 - Skal appen vise hvor du bør gå av som en del av kortet, eller først når du nærmer deg?

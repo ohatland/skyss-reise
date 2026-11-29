@@ -82,3 +82,42 @@ Ikke sett på telefon. I nettleseren viste listen fire busser på 50E og 400 nat
 Ikke prøvd på telefon da det ble skrevet.
 
 Samme dag, ønsket av brukeren: «for alle busser i kartet, ikke vis bussstoppene, det blir bare støy». Holdeplassene vises derfor bare under «Mine linjer».
+
+## Reisen i kartet (29. november 2026)
+
+Brukerens ord: «når jeg trykker på en reise, enten på tiljobb, eller når jeg venter på en holdeplass, ønsker jeg å se reisen i kartet, i stedet for at den registrerer at jeg har gått om bord».
+
+De fire valgene under ble lagt fram og godkjent av brukeren før byggingen.
+
+- **Et trykk på et kort åpner reisen i kartet** (`/reise`), og starter ikke lenger om bord. Det gjelder kortene på forsiden (Til jobb, Fra jobb og Annen) og kortene på om bord-skjermen.
+- **Bare reisens busser.** Kartet viser akkurat de kjøretøyene kortet gjelder: turen (`serviceJourneyId`) og datoen på hver etappe mot det kjøretøyene selv melder. Markøren er den samme som i «Busser nå», og er ikke endret. En buss som ikke har startet eller ikke melder posisjon, vises ikke; en liten tekst over kartet sier hvorfor: «410 har ikke startet ennå. 1 melder aldri posisjon (bybane og båt).»
+- **Ruten langs veien.** Strekningene brukeren sitter på, tegnes slik kjøretøyet kjører, bare mellom der han går på og der han går av. Gangen til første holdeplass, mellom to holdeplasser ved bytte og fra siste holdeplass er stiplet og rett.
+- **Holdeplassene i reisen** står som prikker med navn: der han går på, bytter og går av.
+- **«Gå om bord» nederst** gjør det trykket på kortet gjorde før: starter om bord på reisens første buss. Knappen «Gå om bord» på forsiden, med listen over busser, er som før.
+- Kartet åpner rundt hele ruten, henter bussenes posisjon hvert 15. sekund, og har samme rad oppå kartet for en buss som trykkes.
+- **I nettleseren** finnes ikke kartet. Der er reisen en liste: etappene med holdeplasser og tider, reisens busser med forsinkelse (eller hvorfor de ikke vises), og knappen.
+
+### Hvor ruten kommer fra
+
+Enturs reiseplanlegger har veien for hver tur delt opp holdeplass for holdeplass: `serviceJourney(id) { journeyPattern { stopToStopGeometries { fromQuay toQuay pointsOnLink { points } } } }`. Punktene er en kodet linje («encoded polyline», fem desimaler). Appen spør én gang når kartet åpnes, med alle reisens turer i samme kall, og klipper ut delene fra holdeplassen brukeren går på til den han går av. `ServiceJourney.pointsOnLink` finnes også, men gir hele turen som én linje uten holdeplasser å klippe etter.
+
+Får appen ikke veien, for hele reisen eller for én etappe, tegnes den etappen som rette streker mellom holdeplassene linjen har i rutenettet (`network.patterns`). Finnes ikke linjen der med de to holdeplassene i riktig rekkefølge, blir det én rett strek mellom dem.
+
+### Mine valg, ikke brukerens ord
+
+- **Egen skjerm**, ikke en modus i «Busser nå». Den skjermen er urørt.
+- **Kortet sendes i minnet**, ikke i adressen: en reise er for stor for adressen, og stedene i en engangsreise hører ikke hjemme der. Lastes siden på nytt i nettleseren, er kortet borte, og skjermen går til forsiden.
+- **Kortene om bord åpner kartet også mens brukeren sitter på en buss.** Da vises hele reisen, med bussen han sitter på, og det er ingen «Gå om bord»-knapp, siden han alt er om bord. Mens han venter på en holdeplass, vises det som er igjen etter bussen han gikk av, og «Gå om bord» fortsetter reisen på bussen han venter på (det samme som et ja på «Er du på 410 nå?»). Slutter resten av reisen til fots, er det ingen knapp.
+- **Holdeplassens prikk ligger på linjen**, der veien til kjøretøyet begynner eller slutter (plattformen), ikke i midten av holdeplassen. Stoppes to busser på hver sin plattform ved samme holdeplass, knyttes de sammen med en kort stiplet strek.
+- **Navnet henger til venstre for prikken**, så det ikke havner under merkelappen til en buss som står på holdeplassen; den henger til høyre. Navnet er bygget som merkelappen til bussen: utenfor markørens ramme på iPhone, med bredde regnet fra teksten.
+- **Farger og strek:** bussens vei er blå (samme blå som en valgt buss) og fem punkter bred; gangen er tre punkter bred og stiplet 6–6, mørk på lyst kart og lys på mørkt.
+- **Kartet venter på veien** før det tegnes, så det åpner rundt hele ruten med en gang. Svarer ikke Entur, kommer rette streker i stedet.
+- **Reisen på kartet er kortet slik det var da det ble trykket.** Bussene flytter seg, men tidene og etappene oppdateres ikke mens kartet står åpent.
+- **Overskriften** er linjene i reisen («Reisen: 51 → 400»), med «Fremme 20:27» under.
+- **Logging:** `trip_map_opened` sier reisetype, hvor kortet sto, antall etapper og hvor mange som fikk vei langs veien. Verken holdeplasser, linjer eller geometri logges, heller ikke for Til jobb og Fra jobb.
+
+### Prøvd og ikke prøvd
+
+Prøvd i nettleseren ved 375 px 29. november 2026: et trykk på et kort på forsiden åpner listen for reisen; «Gå om bord» derfra starter om bord som før; et kort om bord, mens brukeren sitter på et kjøretøy, åpner listen uten knapp; et kort mens han venter på en holdeplass (etter «Jeg har gått av») åpner listen for resten av reisen, og «Gå om bord» derfra fortsetter reisen på kjøretøyet han venter på; etter ny lasting av `/reise` går skjermen til forsiden. Entur ga vei langs veien for alle etappene i reisene som ble prøvd (også Bybanen).
+
+**Ikke sett på telefon:** selve kartet, strekene, den stiplede gangen, navnene ved holdeplassene og utsnittet kartet åpner med. `lineDashPattern` er dokumentert for Apple Maps i `react-native-maps` 1.29.11, men ikke sett. Navnet ved holdeplassen bygger på samme omvei som merkelappen til bussen, og kan være kuttet eller forskjøvet.

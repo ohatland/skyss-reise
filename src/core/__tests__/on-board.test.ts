@@ -88,10 +88,8 @@ describe('the question', () => {
 });
 
 describe('the button that starts on board', () => {
-  it('names the line and departure of the first vehicle', () => {
-    expect(boardButtonText(card([{ kind: 'walk', position: 'start', from: work, to: birkeland, seconds: 1200 }, ride('50E')]))).toBe(
-      'Jeg er på 50E fra 16:09',
-    );
+  it('names the line and departure of the vehicle that is boarded', () => {
+    expect(boardButtonText(ride('50E'))).toBe('Jeg er på 50E fra 16:09');
   });
 });
 

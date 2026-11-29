@@ -1,7 +1,7 @@
 import { useForegroundPermissions } from 'expo-location';
 import { useEffect, useMemo } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
+import MapView, { Marker, Polyline } from 'react-native-maps';
 
 import { Colors, FontSize } from '@/constants/theme';
 import { delayBadge, delayStatus, headingDegrees, markerText, regionAround } from '@/core/map';
@@ -17,6 +17,19 @@ export interface VehicleMapProps {
   showStops?: boolean;
   selectedId: string | null;
   onSelect: (vehicleId: string | null) => void;
+  /** The lines of one trip: the way of each vehicle, and the walks, which are dashed. */
+  routes?: MapRoute[];
+  /** What the map opens around, where that is more than the stops: every point of a trip. */
+  around?: { latitude: number; longitude: number }[];
+  /** True to write the name of each stop beside its dot, as for the few stops of one trip. */
+  stopNames?: boolean;
+}
+
+/** One line on the map. */
+export interface MapRoute {
+  key: string;
+  kind: 'ride' | 'walk';
+  points: { latitude: number; longitude: number }[];
 }
 
 /**
@@ -31,7 +44,7 @@ const FILL: Record<MarginStatus, string> = {
 };
 
 /** The map: the stops as small dots, each bus as a disc with a label for its line and delay, and the traveller. */
-export function VehicleMap({ vehicles, stops, showStops = true, selectedId, onSelect }: VehicleMapProps) {
+export function VehicleMap({ vehicles, stops, showStops = true, selectedId, onSelect, routes = [], around, stopNames = false }: VehicleMapProps) {
   const scheme = useColorScheme();
   const [permission, request] = useForegroundPermissions();
 
@@ -41,7 +54,8 @@ export function VehicleMap({ vehicles, stops, showStops = true, selectedId, onSe
   }, [permission, request]);
 
   // Where the map opens: around the stops, which do not move. Worked out once they are known.
-  const region = useMemo(() => regionAround(stops), [stops]);
+  const region = useMemo(() => regionAround(around ?? stops), [around, stops]);
+  const dark = scheme === 'dark';
 
   return (
     <MapView
@@ -51,15 +65,23 @@ export function VehicleMap({ vehicles, stops, showStops = true, selectedId, onSe
       showsUserLocation={permission?.granted ?? false}
       userInterfaceStyle={scheme === 'dark' ? 'dark' : 'light'}
       onPress={() => onSelect(null)}>
+      {routes.map((route) =>
+        route.kind === 'walk' ? (
+          // A walk is dashed: lengths of line and gap in points, which Apple Maps and Android both draw.
+          <Polyline key={route.key} coordinates={route.points} strokeColor={dark ? WALK_COLOR.dark : WALK_COLOR.light} strokeWidth={3} lineDashPattern={[6, 6]} lineCap="butt" />
+        ) : (
+          <Polyline key={route.key} coordinates={route.points} strokeColor={RIDE_COLOR} strokeWidth={5} lineCap="round" lineJoin="round" />
+        ),
+      )}
       {(showStops ? stops : []).map((stop) => (
         <Marker
-          key={stop.id}
+          key={`${stop.id}|${stopNames ? stop.name : ''}`}
           coordinate={stop}
           anchor={{ x: 0.5, y: 0.5 }}
           tracksViewChanges={false}
           title={stop.name}
           accessibilityLabel={`Holdeplass ${stop.name}`}>
-          <View style={styles.stop} />
+          {stopNames ? <NamedStop name={stop.name} /> : <View style={styles.stop} />}
         </Marker>
       ))}
       {vehicles.map((vehicle) => {
@@ -112,6 +134,39 @@ export function labelWidth(text: string): number {
 
 /** The delay in the label, light enough to read on the dark label. */
 const LABEL_DELAY: Record<MarginStatus, string> = { good: '#ffffff', tight: '#fac775', missed: '#f09595' };
+
+/** The way of a vehicle, in the blue of a chosen bus, and a walk, dark on the light map and light on the dark. */
+const RIDE_COLOR = '#378add';
+const WALK_COLOR = { light: '#3d3d3a', dark: '#f1efe8' };
+
+/**
+ * A stop with its name. As with a bus, the dot is what is pinned, and the name
+ * hangs outside the frame on iPhone, where the frame must be small and never
+ * change. The name hangs to the left, so that it does not lie under the label
+ * of a bus that stands at the stop, which hangs to the right.
+ */
+const STOP_SIZE = 12;
+const NAME_HEIGHT = 18;
+const NAME_ROOM = Platform.OS === 'ios' ? 0 : 150;
+const STOP_BOX_WIDTH = STOP_SIZE + 2 * NAME_ROOM;
+
+/** How wide the name of a stop is written. Given outright, as for the label of a bus, since it hangs outside the frame. */
+export function stopNameWidth(name: string): number {
+  return Math.min(Math.ceil(name.length * 6.6) + 12, 190);
+}
+
+function NamedStop({ name }: { name: string }) {
+  return (
+    <View style={styles.namedStop} collapsable={false}>
+      <View style={[styles.name, { width: stopNameWidth(name) }]}>
+        <Text style={styles.nameText} numberOfLines={1}>
+          {name}
+        </Text>
+      </View>
+      <View style={[styles.stop, styles.namedDot]} />
+    </View>
+  );
+}
 
 /**
  * One bus: a disc in the colour of its delay with an arrow for the way it is
@@ -185,5 +240,18 @@ const styles = StyleSheet.create({
   labelText: { color: '#ffffff', fontSize: FontSize.label, lineHeight: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
   selected: { borderColor: '#378add' },
   map: { flex: 1 },
+  namedStop: { width: STOP_BOX_WIDTH, height: STOP_SIZE },
+  namedDot: { position: 'absolute', left: NAME_ROOM, top: 0 },
+  name: {
+    position: 'absolute',
+    right: NAME_ROOM + STOP_SIZE + 3,
+    top: (STOP_SIZE - NAME_HEIGHT) / 2,
+    height: NAME_HEIGHT,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 4,
+    backgroundColor: 'rgba(255,255,255,0.92)',
+  },
+  nameText: { color: '#1f1f1e', fontSize: FontSize.label, lineHeight: 15, fontWeight: '500' },
   stop: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#ffffff', borderWidth: 3, borderColor: '#1f1f1e' },
 });

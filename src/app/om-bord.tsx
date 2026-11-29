@@ -6,11 +6,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MarkButton } from '@/components/mark-button';
 import { TripCard } from '@/components/trip-card';
 import { FontSize, Radius, Spacing } from '@/constants/theme';
-import { noCardsText, onBoardCards, onBoardHeading, questionText, strandedAtStop } from '@/core/on-board';
+import { noCardsText, onBoardCards, onBoardHeading, questionText, strandedAtStop, type OnBoardCard } from '@/core/on-board';
+import { SHOW_ON_MAP_HINT } from '@/core/trip-map';
 import { formatClock } from '@/core/time';
 import { useOnBoard } from '@/hooks/use-on-board';
 import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
+import { showTripOnMap } from '@/hooks/use-trip-map';
 import { onBoardSnapshot } from '@/logging/mark';
 
 /** Back to the front page, under this screen when on board was started from it. */
@@ -49,6 +51,28 @@ export default function OnBoardScreen() {
   const nothing = plan ? noCardsText(plan) : null;
   const waiting = Boolean(state.session.following.gotOffAt);
   const muted = [styles.body, { color: theme.textSecondary }];
+
+  /** A press on a card shows its trip on the map: what is left of it, and the vehicles it rides. */
+  const cardOf = (card: OnBoardCard) => (
+    <Pressable
+      key={card.trip.cardKey}
+      onPress={() => {
+        showTripOnMap({ trip: card.trip, tripType: state.session.tripType, source: waiting ? 'waiting' : 'riding', network: state.session.network });
+        router.push('/reise');
+      }}
+      accessibilityRole="button"
+      accessibilityHint={SHOW_ON_MAP_HINT}>
+      <TripCard
+        trip={card.trip}
+        best={card.best}
+        showLabels={card.showLabel}
+        showColumnHeadings={card.showColumnHeadings}
+        onBoard
+        waiting={waiting}
+        now={waitingNow ?? plan?.at}
+      />
+    </Pressable>
+  );
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
@@ -95,18 +119,7 @@ export default function OnBoardScreen() {
           </Pressable>
         )}
 
-        {cards.slice(0, plan?.trips.length).map((card) => (
-          <TripCard
-            key={card.trip.cardKey}
-            trip={card.trip}
-            best={card.best}
-            showLabels={card.showLabel}
-            showColumnHeadings={card.showColumnHeadings}
-            onBoard
-            waiting={waiting}
-            now={waitingNow ?? plan?.at}
-          />
-        ))}
+        {cards.slice(0, plan?.trips.length).map(cardOf)}
 
         {/* The button stays where it is, so it marks where the hidden cards begin. */}
         {hidden.length > 0 && (
@@ -121,18 +134,7 @@ export default function OnBoardScreen() {
           </Pressable>
         )}
 
-        {cards.slice(plan?.trips.length).map((card) => (
-          <TripCard
-            key={card.trip.cardKey}
-            trip={card.trip}
-            best={card.best}
-            showLabels={card.showLabel}
-            showColumnHeadings={card.showColumnHeadings}
-            onBoard
-            waiting={waiting}
-            now={waitingNow ?? plan?.at}
-          />
-        ))}
+        {cards.slice(plan?.trips.length).map(cardOf)}
       </ScrollView>
 
       <View style={styles.bar}>
