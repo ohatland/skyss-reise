@@ -1,7 +1,7 @@
 import { formatClock } from '@/core/time';
 import { formatMargin } from '@/core/transfer';
-import { at, stop } from '@/engine/__fixtures__/calls';
-import type { PlannedTrip } from '@/engine/trips';
+import { at, stop } from '@/entur/__fixtures__/calls';
+import type { PlannedTrip } from '@/core/trips';
 import type { JourneyCall } from '@/entur/journey';
 import type { TripTypeId } from '@/model/types';
 import { TRIP_TYPES } from '@/model/places';
@@ -261,7 +261,7 @@ describe('from work, changing at Møhlenpris or at the bus station', () => {
 
   it('gives no vehicle and no trips for a journey Entur does not know', () => {
     const { plan, lookUp } = look({ trips: [next], journey: [], following: on50E });
-    expect(plan).toMatchObject({ vehicle: null, trips: [], hidden: [], activePlan: null, planHolds: null, planReason: null, engine: 'network' });
+    expect(plan).toMatchObject({ vehicle: null, trips: [], hidden: [], activePlan: null, planHolds: null, planReason: null });
     expect(lookUp).toEqual([]);
   });
 

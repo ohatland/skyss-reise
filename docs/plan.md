@@ -436,7 +436,7 @@ Forslag til rekkefølge, ikke godkjent:
 1. **Om bord på nettet** (fase 4 over). Bygget 29. november 2026, se statusen over. Måtte komme først: et trykk på et kort fra søket starter i dag om bord på de lagrede alternativene, som ikke kjenner bussene søket finner.
 2. **Forsiden, velgeren og kartet over på nettet.** Bygget 29. november 2026, se «Steg 2» under. Forhåndsvisningen er blitt forsiden.
 3. **Reise fra A til B.** Skissert, godkjent og bygget 29. november 2026, se «Steg 3» under og [design/a-til-b.md](design/a-til-b.md): et tredje valg «Annen» på forsiden, med adresser og holdeplasser i begge ender. En skjerm der brukeren velger to holdeplasser eller adresser. Nettet bygges for det paret (`buildNetwork` tar allerede to vilkårlige steder; ca. seks sekunder) og søkes i som ellers.
-4. **Rydde bort dagens motor:** kartleggingen, alternativskjermene, «Bygg selv», de lagrede alternativene og motoren i `src/engine`.
+4. **Rydde bort dagens motor:** kartleggingen, alternativskjermene, «Bygg selv», de lagrede alternativene og motoren i `src/engine`. Gjort 29. november 2026, se «Steg 4» under.
 
 ### Steg 2: forsiden, velgeren og kartet på rutenettet (29. november 2026)
 
@@ -500,6 +500,68 @@ Kjente mangler:
 - Om bord mot sentrum gir mange nesten like kort (113 bak «Vis flere» i prøven).
 - Stedsøket gir også holdeplasser i resten av Vestland som Skyss ikke kjører til. De gir «Fant ingen vei mellom stedene.»
 - Rydding i steg 4: det gamle navnet `fastestSeconds.toWork` betyr fra–til i nettet for en engangsreise.
+
+### Steg 4: den gamle motoren er fjernet (29. november 2026)
+
+Gjort på grenen `fjern-gammel-motor`. Ikke committet. Appen regner nå bare reiser med søket i rutenettet (`src/network/`). Oppførselen er ikke endret: det som er fjernet, var det ingen vei til fra forsiden lenger, bortsett fra bak tannhjulet.
+
+**Fjernet:**
+
+- `src/engine/`: den gamle motoren (veiene gjennom de lagrede alternativene, avgangene per etappe, turene langs veiene, planen for forsiden og velgeren).
+- `src/mapping/`: kartleggingen av alternativer mot Enturs reisesøk.
+- Skjermene `alternativer`, `alternativ`, `etappe`, `bygg` («Bygg selv»), `kartlegging` og `gammel-forside`, med `src/components/stop-search.tsx` og holdeplassøket `searchStops`.
+- `src/storage/alternatives.ts` og `src/storage/mapping-settings.ts`, `src/model/network.ts`, `src/model/walks.ts`, `src/hooks/use-trip-plan.ts`, og typene for etapper, alternativer og gangtid mellom plattformer i `src/model/types.ts`.
+- Den gamle om bord-planleggeren i `src/onboard/follow.ts` (`planOnBoard`, `followVehicle`) og det den brukte i `src/onboard/vehicle.ts`.
+- `src/network/compare.ts` og knappen «Sammenlign med dagens motor» på Rutenett-skjermen. Det er ingen motor å sammenligne med.
+- Valget av motor i om bord-økten (`Engine`, `session.engine`, `plan.engine`). `startSession` og `onBoardStore.start` tar ikke lenger motoren.
+
+**Flyttet:**
+
+| Hva | Fra | Til |
+|---|---|---|
+| Kortenes form (`PlannedTrip`, `TripCard`, `RideRow`, `Transfer` …) og rangeringen (`rankTrips`, `cardsOf`, `cardsBestFirst`, `beats`, `hideBeaten`, `holdsWithMargin`, `isComfortable`) | `src/engine/trips.ts` | `src/core/trips.ts` |
+| `keepsTimetable` (bybane og båt holder rutetiden) | `src/engine/rides.ts` | `src/core/trips.ts` |
+| Regelen for tapte bytter og minnet om dem (`transfersThatMayBeCaught`, `TransferMemory`, `transferKey`, `transfersOf`) | `src/engine/transfers.ts` | `src/network/transfers.ts` |
+| Velgerens typer (`BoardingChoice`, `BoardingStop`, `BOARDING_AHEAD_SECONDS`) | `src/engine/boarding.ts` | `src/core/boarding.ts` |
+| `lineIdsFor` (linjenes id-er hos Entur, slått opp én gang) | `src/engine/plan.ts` | `src/entur/calls.ts` |
+| `sortLines` | `src/mapping/pattern.ts` | `src/network/build.ts` |
+| `TICKET_AUTHORITIES` | `src/mapping/query.ts` | `src/config.ts` |
+| Testdata for anløp (`journey`, `at`, `stop`) | `src/engine/__fixtures__/calls.ts` | `src/entur/__fixtures__/calls.ts` |
+
+`src/onboard/follow.ts` har igjen planens form (`OnBoardPlan`, `PlanMemory`), `cardsAroundPlan`, `heldFrom`, `planHolds` og `reportingTwin`, som rutenettet bruker.
+
+**Testene:** 31 suiter og 462 tester, mot 42 og 839 før. Det som er borte, er testene av koden som er fjernet. Testene for det som er flyttet, er med:
+
+- Rangeringen testes i `src/core/__tests__/trips.test.ts` med de samme tilfellene som før. Turene bygges nå for hånd i testen, ikke av den gamle motoren. Tilfellene som handlet om hva den gamle motoren regnet som ett kort (siste buss før veien til adressen), er ikke med.
+- Regelen for tapte bytter har fått en egen test (`src/network/__tests__/transfers.test.ts`). Før var den bare prøvd gjennom motorene.
+- Testene for om bord-økten, lageret, «Jeg har gått av», turloggen og merkene laget planene sine med den gamle motoren. De lager dem nå med søket i rutenettet (`src/onboard/__fixtures__/network.ts`). Lageret, «Jeg har gått av» og merkene gikk uten endring. I økten og turloggen er forventningene endret der rutenettet er annerledes: ett kort per buss å bytte til, ingen gangtid mellom plattformer på samme holdeplass (0 mot 152 sekunder), og gangen mellom to holdeplasser regnet fra avstanden.
+- `reportingTwin` (samme avgang to ganger hos Entur) testes direkte i `src/onboard/__tests__/follow.test.ts`.
+
+**Mine valg:**
+
+- **Tannhjulet går rett til Rutenett.** Det var den eneste skjermen som sto igjen bak det.
+- **`alternatives:v4` og `mapping-settings:v1` slettes ikke fra telefonen.** Appen leser dem ikke lenger, og de ligger igjen (ca. 60 kB i nettleseren på utviklingsmaskinen). Det er det enkleste, det krever ingen kode ved oppstart, og en eldre versjon av appen finner alternativene sine om den skulle bli lagt inn igjen.
+- **Om bord-økten lagres ikke på telefonen**, bare i minnet mens appen er åpen. Det finnes derfor ingen lagret økt fra den gamle motoren å forkaste.
+- **Loggen:** merker og `vehicle_followed` har fortsatt feltet `engine: 'network'`, så de kan leses sammen med dem fra før. `trips_planned` og `engines_compared` sendes ikke lenger.
+- **«Ingen lagrede reiser videre fra …»** er borte som tekst. Om bord har siden steg 1 sagt «Ingen reiser videre fra …».
+
+Sett i nettleseren søndag 29. november 2026 ca. 17:30–17:40, 375 px bred, mot Entur, på port 8081:
+
+- Fra jobb: 4 kort med sanntid og 26 bak «Vis flere». Til jobb: 3 kort og 4 bak «Vis flere». Annen: den lagrede reisen (C. Sundts gate → Tertneskrysset) med kort.
+- Tannhjulet åpnet Rutenett, uten sammenligningsknappen. Kartet (som liste i nettleseren) viste tolv busser på 50E, 51, 53, 400 og 600.
+- «Gå om bord» listet bussene fra Ådlandsflaten, Bergen lufthavn, Kokstadflaten, Birkelandsskiftet terminal og Kokstad, med én som «passert». Valget av bybanen ga «Du er på 1 mot Bergen sentrum» med kort, som sto like etter en oppdatering.
+- Et trykk på øverste kort på forsiden ga det samme, og forsiden viste «Tilbake til reisen» etterpå.
+- De gamle adressene (`/alternativer`) finnes ikke lenger.
+- `network:v1`, `one-off-network:v1`, `recent-places:v1`, `alternatives:v4` og `mapping-settings:v1` var uendret etter prøven (samme lengde og sjekksum). Ingen feil i konsollen. Ingen merker ble sendt.
+
+Ikke prøvd: telefon, et nytt søk under «Annen» og «Bygg på nytt» (begge skriver til lageret, som ikke skulle røres), velgeren mens man venter på en holdeplass, spørsmålene om bord («Gikk du av …», «Er du på …»), «Jeg har gått av», og kartet på telefon. Spørsmålene og «Jeg har gått av» er dekket av tester.
+
+Står igjen:
+
+- De kjente manglene fra steg 2 og 3 er ikke rørt.
+- `src/entur/departures.ts` og `src/hooks/use-departures.ts` (avgangstavlen fra fase 2) hadde ingen bruker før dette steget heller, og ligger igjen. Det samme gjelder holdeplassene i `STOPS` i `src/config.ts` som ingen bruker.
+- Navnet `fastestSeconds.toWork` betyr fortsatt fra–til for en engangsreise. Det er lagret i `network:v1` og `one-off-network:v1`, så et nytt navn krever at de lagrede nettene leses om.
+- Designnotatene i `docs/design/` og fasene over beskriver fortsatt alternativene og kartleggingen slik de var. De er historikk og er ikke skrevet om.
 
 ### Åpne spørsmål til brukeren
 

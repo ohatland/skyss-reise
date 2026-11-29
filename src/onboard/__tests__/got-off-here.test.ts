@@ -1,4 +1,4 @@
-import { at } from '@/engine/__fixtures__/calls';
+import { at } from '@/entur/__fixtures__/calls';
 import { setLogSinks } from '@/logging/logger';
 import {
   birkelandsskiftet,
@@ -101,7 +101,7 @@ describe('"Jeg har gått av"', () => {
     expect(see(off.session, '15:58:40', the50E({ left: 3 })).plan.vehicle?.gotOff?.stop).toEqual(mohlenpris);
   });
 
-  it('at a stop with no saved way on, leaves the traveller waiting there with no trips', () => {
+  it('at a stop with no way on, leaves the traveller waiting there with no trips', () => {
     const { plan, session } = see(onBoard, '15:45:10', the50E({ left: 1, standing: true }));
     const off = gotOffHere(session, plan.vehicle!, moment('15:45:15'))!;
     expect(off.session.following.gotOffAt).toBe(danmarksplass.id);

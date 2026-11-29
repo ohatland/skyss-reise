@@ -12,7 +12,7 @@ import { FontSize, Radius, Spacing } from '@/constants/theme';
 import { boardButtonText, defaultTripType, labelsOnEveryCard } from '@/core/front-page';
 import { boardingOf } from '@/core/on-board';
 import { formatClock } from '@/core/time';
-import type { PlannedTrip } from '@/engine/trips';
+import type { PlannedTrip } from '@/core/trips';
 import { useNetworkPlan } from '@/hooks/use-network-plan';
 import { useTripGoing } from '@/hooks/use-on-board';
 import { useOneOff } from '@/hooks/use-one-off';
@@ -80,11 +80,11 @@ export default function BeforeDepartureScreen() {
 
   const muted = [styles.body, { color: theme.textSecondary }];
 
-  /** The traveller is on the first vehicle of this card: on board starts, planned in the route network. */
+  /** The traveller is on the first vehicle of this card: on board starts. */
   const board = (trip: PlannedTrip) => {
     const boarding = boardingOf(trip);
     if (!boarding) return;
-    onBoardStore.start(tripType, boarding, new Date(), 'network', isOneOff ? (network ?? undefined) : undefined);
+    onBoardStore.start(tripType, boarding, new Date(), isOneOff ? (network ?? undefined) : undefined);
     router.push('/om-bord');
   };
   // A trip the traveller left the on-board screen of is still going, and this is the way back to it.
@@ -107,7 +107,7 @@ export default function BeforeDepartureScreen() {
           />
         </Pressable>
         <Pressable
-          onPress={() => router.push('/alternativer')}
+          onPress={() => router.push('/rutenett')}
           accessibilityRole="button"
           accessibilityLabel="Innstillinger"
           style={[styles.button, { borderColor: theme.border }]}>
@@ -260,7 +260,7 @@ export default function BeforeDepartureScreen() {
       </ScrollView>
 
       <View style={styles.bar}>
-        <MarkButton snapshot={() => frontPageSnapshot({ tripType, plan: cardsShown ? plan : null, noRoutes: noNetwork, failed, showHidden, engine: 'network' })} />
+        <MarkButton snapshot={() => frontPageSnapshot({ tripType, plan: cardsShown ? plan : null, noRoutes: noNetwork, failed, showHidden })} />
         <View style={styles.barButtons}>
           {tripGoing && (
             <Pressable

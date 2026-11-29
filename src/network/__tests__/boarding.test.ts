@@ -1,4 +1,4 @@
-import { at } from '@/engine/__fixtures__/calls';
+import { at } from '@/entur/__fixtures__/calls';
 import { boardingInNetwork } from '@/network/boarding';
 import { indexTimetable } from '@/network/search';
 import type { TimetableTrip } from '@/network/timetable';

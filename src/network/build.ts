@@ -1,15 +1,25 @@
+import { TICKET_AUTHORITIES } from '@/config';
 import { nextWeekday } from '@/core/oslo-time';
 import type { EnturQueryOptions } from '@/entur/client';
 import { fetchStopLocations } from '@/entur/vehicles';
 import { log } from '@/logging/logger';
-import { sortLines } from '@/mapping/pattern';
-import { TICKET_AUTHORITIES } from '@/mapping/query';
 import { HOME, WORK } from '@/model/places';
 import type { Place, TripEnds } from '@/model/types';
 import { delimitLines } from '@/network/delimit';
 import { fetchLineNetwork, fetchPassings, fetchSampleJourneys, type LinePattern, type Passing } from '@/network/entur';
 import { metresBetween, walkSeconds, type Point } from '@/network/geometry';
 import type { Access, Network, NetworkLimits, NetworkPattern, NetworkStop } from '@/network/types';
+
+/** Sorts line codes the way a timetable does: 23, 23E, 50E, 400. */
+export function sortLines(lines: Iterable<string>): string[] {
+  return [...new Set(lines)].sort((a, b) => {
+    const na = parseInt(a, 10);
+    const nb = parseInt(b, 10);
+    if (Number.isNaN(na) !== Number.isNaN(nb)) return Number.isNaN(na) ? 1 : -1;
+    if (na !== nb && !Number.isNaN(na)) return na - nb;
+    return a.localeCompare(b, 'nb');
+  });
+}
 
 /**
  * The limits proposed after the exploration on 28 November 2026: with them

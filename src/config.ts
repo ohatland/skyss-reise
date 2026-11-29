@@ -12,6 +12,13 @@ export const ENTUR_VEHICLES_URL = 'https://api.entur.io/realtime/v2/vehicles/gra
 /** How often the map asks where the vehicles are. They report about every half minute. */
 export const MAP_REFRESH_INTERVAL_MS = 15_000;
 
+/**
+ * Who the period ticket is valid with: Skyss (bus, light rail and boat) and Vy's
+ * trains. The airport coach is private and never searched. The ticket's zone is
+ * not checked, so a train leaving the zone would still be suggested.
+ */
+export const TICKET_AUTHORITIES = ['SKY:Authority:SKY', 'VYG:Authority:VYT'];
+
 export const STOPS = {
   krokasskiftet: 'NSR:StopPlace:32541',
   birkelandsskiftet: 'NSR:StopPlace:58537',

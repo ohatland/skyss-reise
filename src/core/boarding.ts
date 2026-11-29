@@ -1,6 +1,33 @@
 import { formatClock } from '@/core/time';
-import type { BoardingChoice } from '@/engine/boarding';
+import type { StopRef } from '@/model/types';
 import type { Boarded, NextVehicle } from '@/onboard/session';
+
+/** How far ahead the vehicles to board are listed. */
+export const BOARDING_AHEAD_SECONDS = 30 * 60;
+
+/** One vehicle the traveller can say they are on: where and when it is boarded. */
+export interface BoardingChoice {
+  serviceJourneyId: string;
+  /** Service date of the journey. With the journey id it identifies the vehicle. */
+  date: string;
+  line: string;
+  destination: string;
+  stop: StopRef;
+  /** Platform letter where the stop has one, otherwise null. */
+  platform: string | null;
+  /** Timetable, ISO 8601 with offset. */
+  aimed: string;
+  /** Entur's forecast, equal to the timetable when it has nothing better. */
+  expected: string;
+  /** The vehicle has passed the stop: its departure is behind the moment asked about. */
+  passed: boolean;
+}
+
+/** The vehicles to board at one stop, in the order they leave. */
+export interface BoardingStop {
+  stop: StopRef;
+  choices: BoardingChoice[];
+}
 
 /** The word for a vehicle that has passed the stop: "07:10 passert". */
 export const PASSED_WORD = 'passert';

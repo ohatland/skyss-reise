@@ -1,5 +1,5 @@
-import { at } from '@/engine/__fixtures__/calls';
-import type { TripCard } from '@/engine/trips';
+import { at } from '@/entur/__fixtures__/calls';
+import type { TripCard } from '@/core/trips';
 import { setLogSinks, type LogProperties } from '@/logging/logger';
 import { frontPageSnapshot, MARK_CATEGORIES, onBoardSnapshot, publicStopName, sendMark, sendMarkNote } from '@/logging/mark';
 import { look, onThe50E, the50E, work } from '@/onboard/__fixtures__/from-work';

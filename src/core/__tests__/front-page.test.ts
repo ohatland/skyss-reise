@@ -14,7 +14,7 @@ import {
   walkMinutes,
   walkText,
 } from '@/core/front-page';
-import type { PlannedTrip, RideRow, Transfer, WalkRow } from '@/engine/trips';
+import type { PlannedTrip, RideRow, Transfer, WalkRow } from '@/core/trips';
 import { HERE, WORK } from '@/model/places';
 import { placeRef } from '@/model/types';
 

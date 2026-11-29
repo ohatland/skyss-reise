@@ -1,5 +1,5 @@
 import { marginStatus, type MarginStatus } from '@/core/transfer';
-import type { PlannedTrip, RideRow } from '@/engine/trips';
+import type { PlannedTrip, RideRow } from '@/core/trips';
 import type { StopRef, TripId } from '@/model/types';
 import type { OnBoardPlan } from '@/onboard/follow';
 import type { Answer } from '@/onboard/session';

@@ -8,7 +8,7 @@ import { FontSize, Radius, Spacing } from '@/constants/theme';
 import { boardingOfChoice, choiceDestination, choiceTimes, describeChoice, nextVehicleOfChoice, PASSED_WORD } from '@/core/boarding';
 import { tripOfParam } from '@/core/front-page';
 import { formatClock } from '@/core/time';
-import type { BoardingChoice } from '@/engine/boarding';
+import type { BoardingChoice } from '@/core/boarding';
 import { useNetworkBoarding } from '@/hooks/use-network-boarding';
 import { useNetworkPlan } from '@/hooks/use-network-plan';
 import { useTheme } from '@/hooks/use-theme';
@@ -40,7 +40,7 @@ export default function BoardingPickerScreen() {
 
   const board = (choice: BoardingChoice) => {
     // Waiting in a trip that is going, the trip goes on with the vehicle picked. Otherwise a new trip starts.
-    if (!waitingAt || !onBoardStore.board(nextVehicleOfChoice(choice))) onBoardStore.start(tripType, boardingOfChoice(choice), new Date(), 'network', tripType === 'oneOff' ? (front.network ?? going?.network) : undefined);
+    if (!waitingAt || !onBoardStore.board(nextVehicleOfChoice(choice))) onBoardStore.start(tripType, boardingOfChoice(choice), new Date(), tripType === 'oneOff' ? (front.network ?? going?.network) : undefined);
     // The picker is left behind, so that back from on board leads to the front page.
     router.replace('/om-bord');
   };

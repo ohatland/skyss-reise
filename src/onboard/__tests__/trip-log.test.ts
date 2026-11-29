@@ -1,15 +1,13 @@
-import { at, journey, ride, stop, transferWalk, walk } from '@/engine/__fixtures__/calls';
-import { tripPaths } from '@/engine/paths';
+import { at, journey, stop } from '@/entur/__fixtures__/calls';
 import type { StopCall } from '@/entur/calls';
 import type { JourneyCall } from '@/entur/journey';
-import type { Alternative, Connection, StopRef } from '@/model/types';
+import type { StopRef } from '@/model/types';
+import { metresBetween, walkSeconds } from '@/network/geometry';
+import { lookIn, stopsApart, type World } from '@/onboard/__fixtures__/network';
 import { vehicle } from '@/onboard/__fixtures__/vehicle';
-import { planOnBoard } from '@/onboard/follow';
 import { finishLog, logAnswer, observe, observeVehicle, startLog, tripReport, type TripLog } from '@/onboard/trip-log';
 import type { Following } from '@/onboard/vehicle';
-import { NO_ROUTES, type SavedRoutes } from '@/storage/alternatives';
 
-const work: StopRef = { id: 'place:work', name: 'Jobb' };
 const krokasskiftet: StopRef = { id: 'NSR:StopPlace:32541', name: 'Krokåsskiftet' };
 const birkelandsskiftet = stop('Birkelandsskiftet');
 const mohlenpris = stop('Møhlenpris');
@@ -20,17 +18,11 @@ const blomsterdalen = stop('Blomsterdalen');
 const clock = (time: string) => new Date(at(time)).toISOString();
 
 describe('a trip home from work with one change', () => {
-  const alternatives: Alternative[] = [
-    { key: 'mohlenpris', tripType: 'fromWork', legs: [ride('50E', birkelandsskiftet, mohlenpris), ride('400, 410', mohlenpris, krokasskiftet)] },
-  ];
-  const connections: Connection[] = [
-    { key: 'walk-birk', tripType: 'fromWork', anchor: birkelandsskiftet, legs: [walk(work, birkelandsskiftet, 1200)] },
-  ];
-  const routes: SavedRoutes = {
-    ...NO_ROUTES,
-    alternatives,
-    connections,
-    transferWalks: [transferWalk(mohlenpris, 'N', mohlenpris, 'S', 152)],
+  /** The route network of the trip: four stops, none within a walk of another, and home where the trip ends. */
+  const world: World = {
+    tripType: 'fromWork',
+    stops: stopsApart([birkelandsskiftet, mohlenpris, busstasjonen, krokasskiftet]),
+    target: { [krokasskiftet.id]: 0 },
   };
 
   /** The 50E, twenty seconds late from Birkelandsskiftet, forecast at Møhlenpris at the given clock. */
@@ -62,8 +54,8 @@ describe('a trip home from work with one change', () => {
   const on50E: Following = { serviceJourneyId: 'journey:50E', date: '2026-11-16', boardedAt: birkelandsskiftet.id };
   const on410: Following = { serviceJourneyId: 'journey:a', date: '2026-11-16', boardedAt: mohlenpris.id };
   const onLater: Following = { serviceJourneyId: 'journey:b', date: '2026-11-16', boardedAt: mohlenpris.id };
-  const look = (now: string, journeyCalls: JourneyCall[], following: Following, calls = leaving, saved = routes) =>
-    planOnBoard('fromWork', tripPaths(saved, 'fromWork'), journeyCalls, calls, saved, new Date(at(now)), following);
+  const look = (now: string, journeyCalls: JourneyCall[], following: Following, calls = leaving) =>
+    lookIn(world)({ journey: journeyCalls, calls, following, now: at(now) });
 
   /** The whole trip: on the 50E, off at Møhlenpris, on the 410, and home. */
   function wholeTrip(): TripLog {
@@ -115,8 +107,8 @@ describe('a trip home from work with one change', () => {
         from: mohlenpris,
         to: mohlenpris,
         toPlatform: 'S',
-        // The walk across the road is with the change, and taken off neither what was shown nor how it went.
-        walkSeconds: 152,
+        // The route network knows no walk between the platforms of one stop, and takes none off.
+        walkSeconds: 0,
         walkCounted: false,
         // 15:58:10 to 16:02:30, when first shown.
         firstForecast: { at: clock('15:40'), marginSeconds: 260 },
@@ -133,8 +125,8 @@ describe('a trip home from work with one change', () => {
   });
 
   it('takes the walk off how the change went for a log from before the walk between platforms was left out', () => {
-    // Such a log has no word on whether the walk was counted: it was, in what was shown too.
-    const old: TripLog = JSON.parse(JSON.stringify(wholeTrip(), (key, value) => (key === 'walkCounted' ? undefined : value)));
+    // Such a log has the walk across the road, and no word on whether it was counted: it was, in what was shown too.
+    const old: TripLog = JSON.parse(JSON.stringify(wholeTrip(), (key, value) => (key === 'walkCounted' ? undefined : key === 'walkSeconds' ? 152 : value)));
     // 15:58:50 to 16:02:40 is 230 seconds, less 152 across the road.
     expect(tripReport(old).transfers).toMatchObject([{ walkSeconds: 152, walkCounted: true, actualMarginSeconds: 78, actualStatus: 'tight' }]);
     expect(tripReport(old).plan?.transfers).toMatchObject([{ walkSeconds: 152, walkCounted: true }]);
@@ -178,10 +170,10 @@ describe('a trip home from work with one change', () => {
       at: clock('15:40'),
       arrival: clock('16:35:20'),
       legs: [
-        { serviceJourneyId: 'journey:50E', date: '2026-11-16', line: '50E', from: birkelandsskiftet, to: mohlenpris, departure: at('15:30:20'), arrival: at('15:58:10'), ridden: true },
-        { serviceJourneyId: 'journey:a', date: '2026-11-16', line: '410', from: mohlenpris, to: krokasskiftet, departure: at('16:02:30'), arrival: at('16:35:20'), ridden: true },
+        { serviceJourneyId: 'journey:50E', date: '2026-11-16', line: '50E', from: birkelandsskiftet, to: mohlenpris, departure: clock('15:30:20'), arrival: clock('15:58:10'), ridden: true },
+        { serviceJourneyId: 'journey:a', date: '2026-11-16', line: '410', from: mohlenpris, to: krokasskiftet, departure: clock('16:02:30'), arrival: clock('16:35:20'), ridden: true },
       ],
-      transfers: [{ line: '410', from: mohlenpris, to: mohlenpris, toPlatform: 'S', marginSeconds: 260, walkSeconds: 152, walkCounted: false, made: true }],
+      transfers: [{ line: '410', from: mohlenpris, to: mohlenpris, toPlatform: 'S', marginSeconds: 260, walkSeconds: 0, walkCounted: false, made: true }],
       followed: true,
     });
   });
@@ -304,14 +296,10 @@ describe('a trip home from work with one change', () => {
     });
 
     it('is not lost when the traveller stays on past the stop', () => {
-      const both: SavedRoutes = {
-        ...routes,
-        alternatives: [...alternatives, { key: 'busstasjonen', tripType: 'fromWork', legs: [ride('50E', birkelandsskiftet, busstasjonen), ride('400, 410', busstasjonen, krokasskiftet)] }],
-      };
       const calls = [...leaving, ...journey('c', '400', [[busstasjonen, '16:10'], [krokasskiftet, '16:50']])];
       let log = startLog('fromWork', new Date(at('15:31')));
-      log = observe(log, look('15:40', the50E('15:58:10'), on50E, calls, both));
-      log = observe(log, look('15:59', the50E('15:58:10', 2), on50E, calls, both));
+      log = observe(log, look('15:40', the50E('15:58:10'), on50E, calls));
+      log = observe(log, look('15:59', the50E('15:58:10', 2), on50E, calls));
 
       expect(log.events.map((event) => event.kind)).toEqual(['boarded', 'recommendation', 'recommendation']);
       expect(log.lost).toEqual({});
@@ -341,8 +329,9 @@ describe('a trip home from work with one change', () => {
   it('tells when the traveller did not change as the top trip said', () => {
     let log = startLog('fromWork', new Date(at('15:31')));
     log = observe(log, look('15:40', the50E('15:58:10'), on50E));
-    // The top trip says the 410 at 16:02:30. The traveller is on the one at 16:20.
-    log = observe(log, look('16:21', vehicle('b', '410', [[mohlenpris, '16:20', { platform: 'S' }], [krokasskiftet, '16:53']], { left: 1 }), onLater, []));
+    // The top trip says the 410 at 16:02:30. The traveller is on a bus the app had in no card.
+    const onAnother: Following = { serviceJourneyId: 'journey:x', date: '2026-11-16', boardedAt: mohlenpris.id };
+    log = observe(log, look('16:11', vehicle('x', '400', [[mohlenpris, '16:10', { platform: 'S' }], [krokasskiftet, '16:43']], { left: 1 }), onAnother, []));
 
     expect(log.events[2]).toMatchObject({ kind: 'changed', asRecommended: false });
     // The app never showed that change, so it has no transfer time for it.
@@ -367,16 +356,16 @@ describe('a trip home from work with one change', () => {
 });
 
 describe('a trip to work that ends with a walk', () => {
-  const routes: SavedRoutes = {
-    ...NO_ROUTES,
-    alternatives: [{ key: 'dolvik', tripType: 'toWork', legs: [ride('400', krokasskiftet, dolvik), ride('51', dolvik, blomsterdalen)] }],
-    connections: [{ key: 'from-blomsterdalen', tripType: 'toWork', anchor: blomsterdalen, legs: [walk(blomsterdalen, work, 660)] }],
+  /** Work is eleven minutes on foot from Blomsterdalen. */
+  const world: World = {
+    tripType: 'toWork',
+    stops: stopsApart([krokasskiftet, dolvik, blomsterdalen, stop('Flyplassen')]),
+    target: { [blomsterdalen.id]: 660 },
   };
   const on51: Following = { serviceJourneyId: 'journey:51', date: '2026-11-16', boardedAt: dolvik.id };
   const the51 = (options: { left: number; standing?: boolean }) =>
     vehicle('51', '51', [[dolvik, '07:55'], [blomsterdalen, '08:05', { expected: '08:06:30' }], [stop('Flyplassen'), '08:12']], options);
-  const look = (now: string, journeyCalls: JourneyCall[]) =>
-    planOnBoard('toWork', tripPaths(routes, 'toWork'), journeyCalls, [], routes, new Date(at(now)), on51);
+  const look = (now: string, journeyCalls: JourneyCall[]) => lookIn(world)({ journey: journeyCalls, calls: [], following: on51, now: at(now) });
 
   it('counts the walk from where the top trip ended into the arrival at the door', () => {
     let log = startLog('toWork', new Date(at('07:56')));
@@ -417,17 +406,14 @@ describe('a trip with a walk between two stops on the way', () => {
   const byparken = stop('Byparken');
   const strandkaien = stop('Strandkaien');
   const kleppesto = stop('Kleppestø');
-  const routes: SavedRoutes = {
-    ...NO_ROUTES,
-    alternatives: [
-      {
-        key: 'boat',
-        tripType: 'fromWork',
-        legs: [ride('1', birkelandsskiftet, byparken, 'tram'), walk(byparken, strandkaien, 300), ride('490', strandkaien, kleppesto, 'water'), ride('400', kleppesto, krokasskiftet)],
-      },
-    ],
-    connections: [{ key: 'walk-birk', tripType: 'fromWork', anchor: birkelandsskiftet, legs: [walk(work, birkelandsskiftet, 1200)] }],
+  /** Strandkaien is a short walk from Byparken. The other stops are far apart. */
+  const world: World = {
+    tripType: 'fromWork',
+    stops: stopsApart([birkelandsskiftet, byparken, [strandkaien, byparken], kleppesto, krokasskiftet]),
+    target: { [krokasskiftet.id]: 0 },
   };
+  /** The walk between the two, as the route network counts it from how far apart they lie. */
+  const walk = walkSeconds(metresBetween(world.stops[1], world.stops[2]));
   const tram = (options: { left: number; standing?: boolean }) =>
     vehicle('1', '1', [[birkelandsskiftet, '13:29'], [byparken, '14:09', { expected: '14:10' }]], { ...options, transportMode: 'tram' });
   const boat = (options: { left?: number } = {}) =>
@@ -436,7 +422,7 @@ describe('a trip with a walk between two stops on the way', () => {
   const onTram: Following = { serviceJourneyId: 'journey:1', date: '2026-11-16', boardedAt: birkelandsskiftet.id };
   const onBoat: Following = { serviceJourneyId: 'journey:490', date: '2026-11-16', boardedAt: strandkaien.id };
   const look = (now: string, journeyCalls: JourneyCall[], following: Following, calls: StopCall[]) =>
-    planOnBoard('fromWork', tripPaths(routes, 'fromWork'), journeyCalls, calls, routes, new Date(at(now)), following);
+    lookIn(world)({ journey: journeyCalls, calls, following, now: at(now) });
 
   it('has that walk taken off both the transfer time shown and how the change went', () => {
     let log = startLog('fromWork', new Date(at('13:30')));
@@ -450,12 +436,12 @@ describe('a trip with a walk between two stops on the way', () => {
         line: '490',
         from: byparken,
         to: strandkaien,
-        walkSeconds: 300,
+        walkSeconds: walk,
         walkCounted: true,
-        // 14:10 to 14:20 is 600 seconds, less 300 on foot.
-        firstForecast: { marginSeconds: 300 },
+        // 14:10 to 14:20 is 600 seconds, less the walk.
+        firstForecast: { marginSeconds: expect.closeTo(600 - walk, 3) },
         // The tram was there at 14:10 and the boat left at 14:21: 660 seconds, less the same walk.
-        actualMarginSeconds: 360,
+        actualMarginSeconds: expect.closeTo(660 - walk, 3),
         actualStatus: 'good',
       },
     ]);

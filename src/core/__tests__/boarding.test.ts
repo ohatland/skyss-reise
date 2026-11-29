@@ -1,5 +1,5 @@
 import { boardingOfChoice, choiceDestination, choiceTimes, describeChoice } from '@/core/boarding';
-import type { BoardingChoice } from '@/engine/boarding';
+import type { BoardingChoice } from '@/core/boarding';
 
 const choice = (overrides: Partial<BoardingChoice> = {}): BoardingChoice => ({
   serviceJourneyId: 'journey:410',

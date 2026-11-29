@@ -1,7 +1,7 @@
 import { osloDate, osloIso } from '@/core/oslo-time';
 import type { EnturQueryOptions } from '@/entur/client';
-import type { BoardingStop } from '@/engine/boarding';
-import type { TripCard } from '@/engine/trips';
+import type { BoardingStop } from '@/core/boarding';
+import type { TripCard } from '@/core/trips';
 import { log } from '@/logging/logger';
 import type { TripId } from '@/model/types';
 import { CARDS_AHEAD_SECONDS, planFrontPage, type FrontMemory, type FrontPage } from '@/network/front';

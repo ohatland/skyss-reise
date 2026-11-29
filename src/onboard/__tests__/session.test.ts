@@ -1,15 +1,13 @@
-import { at, journey, ride, stop, transferWalk, walk } from '@/engine/__fixtures__/calls';
-import { tripPaths } from '@/engine/paths';
-import type { StopCall, StopCallsResponse } from '@/entur/calls';
-import type { JourneyCall, JourneyCallsResponse } from '@/entur/journey';
+import { at, journey, stop } from '@/entur/__fixtures__/calls';
+import type { StopCall } from '@/entur/calls';
+import type { JourneyCall } from '@/entur/journey';
 import { setLogSinks } from '@/logging/logger';
-import type { Alternative, StopRef } from '@/model/types';
+import type { StopRef } from '@/model/types';
+import { lookIn, stopsApart, type World } from '@/onboard/__fixtures__/network';
 import { silentTwin, vehicle } from '@/onboard/__fixtures__/vehicle';
-import { planOnBoard, type OnBoardPlan } from '@/onboard/follow';
-import { afterLook, answer, nextStepOf, refresh, startSession, type Answer, type OnBoardSession, type Question } from '@/onboard/session';
-import { NO_ROUTES, type SavedRoutes } from '@/storage/alternatives';
+import type { OnBoardPlan } from '@/onboard/follow';
+import { afterLook, answer, nextStepOf, startSession, type Answer, type OnBoardSession, type Question } from '@/onboard/session';
 
-const work: StopRef = { id: 'place:work', name: 'Jobb' };
 const krokasskiftet: StopRef = { id: 'NSR:StopPlace:32541', name: 'Krokåsskiftet' };
 const birkelandsskiftet = stop('Birkelandsskiftet');
 const mohlenpris = stop('Møhlenpris');
@@ -17,17 +15,12 @@ const busstasjonen = stop('Bergen busstasjon');
 
 const clock = (time: string) => new Date(at(time)).toISOString();
 
-const alternatives: Alternative[] = [
-  { key: 'mohlenpris', tripType: 'fromWork', legs: [ride('50E', birkelandsskiftet, mohlenpris), ride('400, 410', mohlenpris, krokasskiftet)] },
-  { key: 'busstasjonen', tripType: 'fromWork', legs: [ride('50E', birkelandsskiftet, busstasjonen), ride('400, 410', busstasjonen, krokasskiftet)] },
-];
-const routes: SavedRoutes = {
-  ...NO_ROUTES,
-  alternatives,
-  connections: [{ key: 'walk-birk', tripType: 'fromWork', anchor: birkelandsskiftet, legs: [walk(work, birkelandsskiftet, 1200)] }],
-  transferWalks: [transferWalk(mohlenpris, 'N', mohlenpris, 'S', 152)],
+/** The route network of the trip: four stops, none within a walk of another, and home where the trip ends. */
+const world: World = {
+  tripType: 'fromWork',
+  stops: stopsApart([birkelandsskiftet, mohlenpris, busstasjonen, krokasskiftet]),
+  target: { [krokasskiftet.id]: 0 },
 };
-const paths = tripPaths(routes, 'fromWork');
 
 /** The 50E from Birkelandsskiftet, at Møhlenpris at 15:58:10 and at the bus station at 16:05. */
 const the50E = (options: Parameters<typeof vehicle>[3] = { left: 1 }) =>
@@ -50,7 +43,7 @@ const all = [...busA, ...busB, ...busC];
 const started = startSession('fromWork', { serviceJourneyId: 'journey:50E', date: '2026-11-16', boardedAt: birkelandsskiftet.id });
 
 const look = (session: OnBoardSession, now: string, journeyCalls: JourneyCall[], calls: StopCall[] = all): OnBoardPlan =>
-  planOnBoard('fromWork', paths, journeyCalls, calls, routes, new Date(at(now)), session.following, session.memory);
+  lookIn(world)({ journey: journeyCalls, calls, following: session.following, now: at(now), memory: session.memory });
 
 /** Looks, and gives the session after it with the question asked. */
 function see(session: OnBoardSession, now: string, journeyCalls: JourneyCall[], calls: StopCall[] = all) {
@@ -72,7 +65,6 @@ describe('starting on board', () => {
   it('has the vehicle and the stop where the traveller boarded, and nothing to ask', () => {
     expect(started).toEqual({
       tripType: 'fromWork',
-      engine: 'saved',
       following: { serviceJourneyId: 'journey:50E', date: '2026-11-16', boardedAt: birkelandsskiftet.id },
       expected: null,
       memory: null,
@@ -95,7 +87,7 @@ describe('starting on board', () => {
         destination: 'Krokåsskiftet',
         stop: mohlenpris,
         platform: 'S',
-        departure: at('16:02:30'),
+        departure: clock('16:02:30'),
       },
     });
     expect(nextStepOf(plan.activePlan!)).toEqual(session.expected);
@@ -144,7 +136,8 @@ describe('"Gikk du av på {holdeplass}?"', () => {
       const { plan, question } = see(waiting, '15:59:30', the50E({ left: 2 }));
       expect(plan.vehicle?.gotOff?.stop).toEqual(mohlenpris);
       expect(planOf(plan)).toEqual(['50E Birkelandsskiftet→Møhlenpris', '410 Møhlenpris→Krokåsskiftet']);
-      expect(plan.trips).toHaveLength(1);
+      // One card per bus to board there. The bus from the station is no longer within reach.
+      expect(plan.trips.map((trip) => trip.cardKey)).toEqual(['journey:a@2026-11-16', 'journey:b@2026-11-16']);
       expect(question).toBeNull();
     });
 
@@ -209,7 +202,7 @@ describe('"Er du på {linje} nå?"', () => {
     const late = journey('a', '410', [[mohlenpris, '16:02:30', { expected: '16:03:10', platform: 'S' }], [krokasskiftet, '16:35']]);
     const held = see(waiting, '16:02:40', the50E({ left: 2 }), [...late, ...afterA]);
     expect(held.question).toBeNull();
-    expect(held.session.expected?.next?.departure).toBe(at('16:03:10'));
+    expect(held.session.expected?.next?.departure).toBe(clock('16:03:10'));
   });
 
   it('is asked when that vehicle has left the stop', () => {
@@ -272,7 +265,7 @@ describe('"Er du på {linje} nå?"', () => {
       const late = journey('a', '410', [[mohlenpris, '16:02:30', { expected: '16:04', platform: 'S' }], [krokasskiftet, '16:35']]);
       const back = see(still, '16:03', the50E({ left: 2 }), [...late, ...afterA]);
       expect(back.question).toBeNull();
-      expect(back.session.expected?.next).toMatchObject({ serviceJourneyId: 'journey:a', departure: at('16:04') });
+      expect(back.session.expected?.next).toMatchObject({ serviceJourneyId: 'journey:a', departure: clock('16:04') });
       expect(text(see(back.session, '16:04:10', the50E({ left: 2 }), afterA).question)).toBe('Er du på 410 nå?');
     });
 
@@ -377,83 +370,5 @@ describe('a departure Entur lists twice', () => {
 describe('a look without a vehicle', () => {
   it('asks nothing and leaves the session as it is', () => {
     expect(see(started, '15:40', [])).toMatchObject({ session: started, question: null });
-  });
-});
-
-describe('refresh', () => {
-  const toJourneyResponse = (calls: JourneyCall[]): JourneyCallsResponse => ({
-    serviceJourney: {
-      id: calls[0].serviceJourneyId,
-      line: { publicCode: calls[0].line, transportMode: calls[0].transportMode },
-      estimatedCalls: calls.map((call) => ({
-        aimedArrivalTime: call.aimedArrival,
-        expectedArrivalTime: call.expectedArrival,
-        actualArrivalTime: call.actualArrival,
-        aimedDepartureTime: call.aimedDeparture,
-        expectedDepartureTime: call.expectedDeparture,
-        actualDepartureTime: call.actualDeparture,
-        realtime: call.realtime,
-        cancellation: call.cancelled,
-        predictionInaccurate: call.predictionInaccurate,
-        forBoarding: call.forBoarding,
-        forAlighting: call.forAlighting,
-        stopPositionInPattern: call.position,
-        empiricalDelay: null,
-        quay: { id: call.quayId, publicCode: call.platform, name: call.stopName, stopPlace: { id: call.stopPlaceId, name: call.stopName } },
-        destinationDisplay: { frontText: call.destination },
-      })),
-    },
-  });
-  const toStopResponse = (calls: StopCall[]): StopCallsResponse => ({
-    stopPlaces: [...new Set(calls.map((call) => call.stopPlaceId))].map((id) => ({
-      id,
-      estimatedCalls: calls
-        .filter((call) => call.stopPlaceId === id)
-        .map((call) => ({
-          date: call.date,
-          aimedArrivalTime: call.aimedArrival,
-          expectedArrivalTime: call.expectedArrival,
-          aimedDepartureTime: call.aimedDeparture,
-          expectedDepartureTime: call.expectedDeparture,
-          realtime: call.realtime,
-          cancellation: call.cancelled,
-          predictionInaccurate: call.predictionInaccurate,
-          forBoarding: call.forBoarding,
-          forAlighting: call.forAlighting,
-          stopPositionInPattern: call.position,
-          empiricalDelay: null,
-          quay: { id: call.quayId, publicCode: call.platform },
-          destinationDisplay: { frontText: call.destination },
-          serviceJourney: { id: call.serviceJourneyId, line: { publicCode: call.line, transportMode: call.transportMode } },
-          serviceJourneyEstimatedCalls: { first: { actualDepartureTime: call.started ? call.aimedDeparture : null } },
-        })),
-    })),
-  });
-  const entur = (journeyCalls: JourneyCall[], calls: StopCall[]) =>
-    (async (_url: string, init: RequestInit) => {
-      const { query, variables } = JSON.parse(init.body as string) as { query: string; variables: Record<string, unknown> };
-      const data = query.includes('serviceJourney(')
-        ? toJourneyResponse(journeyCalls)
-        : query.includes('lines(')
-          ? { lines: (variables.codes as string[]).map((code) => ({ id: `SKY:Line:${code}`, publicCode: code })) }
-          : toStopResponse(calls);
-      return { ok: true, status: 200, json: async () => ({ data }) } as Response;
-    }) as unknown as typeof fetch;
-
-  it('follows the vehicle of the session and gives the plan, the session after it, and the question', async () => {
-    const first = await refresh(started, new Date(at('15:40')), { routes, entur: { fetchImpl: entur(the50E(), all) } });
-    expect(planOf(first.plan)).toEqual(['50E Birkelandsskiftet→Møhlenpris', '410 Møhlenpris→Krokåsskiftet']);
-    expect(first.question).toBeNull();
-    expect(first.session.expected?.alightAt).toEqual(mohlenpris);
-
-    const there = await refresh(first.session, new Date(at('15:58:20')), {
-      routes,
-      entur: { fetchImpl: entur(the50E({ left: 1, standing: true }), all) },
-    });
-    expect(text(there.question)).toBe('Gikk du av på Møhlenpris?');
-    // The plan of the first look is passed on to the second, where it is held.
-    expect(first.plan.planReason).toBe('first');
-    expect(there.plan.planReason).toBe('held');
-    expect(there.session.memory?.held?.id).toBe(first.plan.activePlan?.id);
   });
 });

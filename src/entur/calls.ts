@@ -1,5 +1,5 @@
+import { TICKET_AUTHORITIES } from '@/config';
 import { enturQuery, type EnturQueryOptions } from '@/entur/client';
-import { TICKET_AUTHORITIES } from '@/mapping/query';
 
 /** Entur's typical delay for one journey at one stop, from history. */
 export interface TypicalDelay {
@@ -60,7 +60,7 @@ interface LineIdsResponse {
 
 /**
  * Entur's ids for the lines with these public codes, among the lines the period
- * ticket covers. Calls can only be filtered by line id, and saved legs hold codes.
+ * ticket covers. Calls can only be filtered by line id, and the app knows a line by its code.
  */
 export async function fetchLineIds(publicCodes: string[], options: EnturQueryOptions = {}): Promise<string[]> {
   if (publicCodes.length === 0) return [];
@@ -72,6 +72,21 @@ export async function fetchLineIds(publicCodes: string[], options: EnturQueryOpt
   );
   const wanted = new Set(publicCodes);
   return response.lines.filter((line) => line.publicCode !== null && wanted.has(line.publicCode)).map((line) => line.id);
+}
+
+const lineIds = new Map<string, Promise<string[]>>();
+
+/** Entur's ids for a set of line codes. They change with the timetable at most, so they are looked up once per set. */
+export function lineIdsFor(lines: string[], options: EnturQueryOptions): Promise<string[]> {
+  const key = lines.join(',');
+  let ids = lineIds.get(key);
+  if (!ids) {
+    ids = fetchLineIds(lines, options);
+    lineIds.set(key, ids);
+    // A failed lookup is not remembered, so that the next refresh tries again.
+    ids.catch(() => lineIds.delete(key));
+  }
+  return ids;
 }
 
 const STOP_CALLS_QUERY = /* GraphQL */ `

@@ -1,6 +1,5 @@
 import { MISSED_GIVE_UP_SECONDS, MISSED_GRACE_SECONDS } from '@/core/transfer';
-import type { Ride } from '@/engine/rides';
-import type { PlannedTrip } from '@/engine/trips';
+import type { PlannedTrip } from '@/core/trips';
 
 /**
  * What is remembered about changes of vehicle from one look to the next, so
@@ -16,8 +15,6 @@ export interface TransferMemory {
    */
   removed: string[];
 }
-
-export const NO_TRANSFERS: TransferMemory = { seen: [], removed: [] };
 
 interface Vehicle {
   serviceJourneyId: string;
@@ -48,9 +45,10 @@ export function transfersOf(trip: PlannedTrip): string[] {
  * - One that was given up is not taken again until it is caught, with nothing
  *   to spare or more. Between too late and on time, nothing changes.
  *
- * `allow` is the rule for the engine. `removed` gives, after the trips have
- * been worked out with it, the changes that are given up now. Those whose
- * vehicles are no longer there are forgotten.
+ * `allowKey` is the rule for a change given by its key, as `transferKey` makes
+ * it. `removed` gives, after the trips have been worked out with it, the
+ * changes that are given up now. Those whose vehicles are no longer there are
+ * forgotten.
  */
 export function transfersThatMayBeCaught(memory: TransferMemory | null) {
   const seen = new Set(memory?.seen);
@@ -76,12 +74,7 @@ export function transfersThatMayBeCaught(memory: TransferMemory | null) {
     return false;
   };
 
-  const allow = (from: Ride, to: Ride, marginSeconds: number): boolean =>
-    allowKey(transferKey(from, from.alighting.stop.id, to, to.boarding.stop.id), marginSeconds);
-
   return {
-    allow,
-    /** The same rule for a change given by its key, as `transferKey` makes it. */
     allowKey,
     removed: (): string[] => [...removed].filter((key) => !givenUp.has(key) || stillThere.has(key)),
   };

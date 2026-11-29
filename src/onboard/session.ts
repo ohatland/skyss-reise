@@ -1,9 +1,9 @@
-import type { PlanDeps } from '@/engine/plan';
-import type { PlannedTrip, RideRow } from '@/engine/trips';
+import type { PlannedTrip, RideRow } from '@/core/trips';
+import type { EnturQueryOptions } from '@/entur/client';
 import type { StopRef, TripId } from '@/model/types';
 import { followInNetwork } from '@/network/follow';
 import type { Network } from '@/network/types';
-import { followVehicle, type OnBoardPlan, type PlanMemory } from '@/onboard/follow';
+import type { OnBoardPlan, PlanMemory } from '@/onboard/follow';
 import type { FollowedVehicle, Following, VehicleRef, VehicleStop } from '@/onboard/vehicle';
 import { loadNetwork } from '@/storage/network';
 
@@ -43,9 +43,6 @@ export type Question =
   /** "Er du på {linje} nå?" */
   | { kind: 'boarded'; vehicle: NextVehicle };
 
-/** The engine that plans a trip on board. */
-export type Engine = 'network' | 'saved';
-
 /** Who answered: the traveller, or the app itself from position and speed. */
 export type AnswerSource = 'traveller' | 'detected';
 
@@ -64,12 +61,6 @@ export interface Answer {
  */
 export interface OnBoardSession {
   tripType: TripId;
-  /**
-   * Which engine plans the trip: the search in the route network, or, where it
-   * is not set, the saved alternatives. Set by where on board was started
-   * from, and kept for the whole trip.
-   */
-  engine?: Engine;
   /**
    * The route network of a one-off trip, kept with the trip under way: the
    * traveller may search for another while on board. Not set for a commute,
@@ -101,9 +92,9 @@ const sameVehicle = (a: VehicleRef, b: VehicleRef) => a.serviceJourneyId === b.s
  * Starts a trip on board: the traveller says they have boarded this vehicle at
  * this stop. From then on the app has a plan.
  */
-export function startSession(tripType: TripId, boarded: Boarded, engine: Engine = 'saved', network?: Network): OnBoardSession {
+export function startSession(tripType: TripId, boarded: Boarded, network?: Network): OnBoardSession {
   const { serviceJourneyId, date, boardedAt } = boarded;
-  return { tripType, engine, ...(network ? { network } : {}), following: { serviceJourneyId, date, boardedAt }, expected: null, memory: null, answers: [] };
+  return { tripType, ...(network ? { network } : {}), following: { serviceJourneyId, date, boardedAt }, expected: null, memory: null, answers: [] };
 }
 
 /** What a trip tells the traveller to do next: its first row is the vehicle they are on. */
@@ -257,27 +248,21 @@ export function answer(session: OnBoardSession, given: Answer): OnBoardSession {
 }
 
 /**
- * Looks again: follows the vehicle the session has the traveller on, with the
- * engine the trip was started on, and gives
- * the plan, the session brought up to date, and the question to ask, if any.
+ * Looks again: follows the vehicle the session has the traveller on with the
+ * search in the route network, and gives the plan, the session brought up to
+ * date, and the question to ask, if any.
  * The plan is held on to from one look to the next, by what the session remembers.
  * Throws when Entur cannot be reached.
  */
 export async function refresh(
   session: OnBoardSession,
   now: Date = new Date(),
-  deps: Pick<PlanDeps, 'routes' | 'entur'> & { network?: Network | null } = {},
+  deps: { entur?: EnturQueryOptions; network?: Network | null } = {},
 ): Promise<{ session: OnBoardSession; plan: OnBoardPlan; question: Question | null }> {
-  let plan: OnBoardPlan;
-  if (session.engine === 'network') {
-    // A one-off trip has its own network, and is never planned in that of the commutes.
-    const network = deps.network ?? session.network ?? (session.tripType === 'oneOff' ? null : await loadNetwork());
-    if (!network) throw new Error('No route network is built');
-    plan = await followInNetwork(network, session.tripType, session.following, now, { entur: deps.entur, memory: session.memory });
-  } else {
-    if (session.tripType === 'oneOff') throw new Error('A one-off trip is planned in the route network');
-    plan = await followVehicle(session.tripType, session.following, now, { ...deps, memory: session.memory });
-  }
+  // A one-off trip has its own network, and is never planned in that of the commutes.
+  const network = deps.network ?? session.network ?? (session.tripType === 'oneOff' ? null : await loadNetwork());
+  if (!network) throw new Error('No route network is built');
+  const plan = await followInNetwork(network, session.tripType, session.following, now, { entur: deps.entur, memory: session.memory });
   return { plan, ...afterLook(session, plan) };
 }
 

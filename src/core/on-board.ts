@@ -1,5 +1,5 @@
 import { firstRide, placeName } from '@/core/front-page';
-import type { PlannedTrip, TripRow } from '@/engine/trips';
+import type { PlannedTrip, TripRow } from '@/core/trips';
 import type { OnBoardPlan } from '@/onboard/follow';
 import type { Boarded, Question } from '@/onboard/session';
 import type { FollowedVehicle } from '@/onboard/vehicle';
@@ -61,7 +61,7 @@ export function onBoardCards(plan: Pick<OnBoardPlan, 'trips' | 'hidden' | 'activ
 }
 
 /**
- * True when the traveller has got off at a stop with no saved way on from it.
+ * True when the traveller has got off at a stop with no way on from it.
  * The screen then offers «Avslutt reisen», as the user decided on 14 November 2026.
  */
 export function strandedAtStop(plan: Pick<OnBoardPlan, 'vehicle' | 'trips' | 'hidden'>): boolean {
@@ -72,11 +72,10 @@ export function strandedAtStop(plan: Pick<OnBoardPlan, 'vehicle' | 'trips' | 'hi
  * What the screen says in place of cards when there are none, or null when
  * there are cards to show.
  */
-export function noCardsText(plan: Pick<OnBoardPlan, 'vehicle' | 'trips' | 'hidden' | 'engine'>): string | null {
+export function noCardsText(plan: Pick<OnBoardPlan, 'vehicle' | 'trips' | 'hidden'>): string | null {
   if (!plan.vehicle) return 'Fant ikke turen hos Entur.';
   if (plan.trips.length > 0 || plan.hidden.length > 0) return null;
-  // The search in the route network has no saved trips: there is then no way on at all.
-  if (plan.vehicle.gotOff) return `Ingen ${plan.engine === 'network' ? '' : 'lagrede '}reiser videre fra ${plan.vehicle.gotOff.stop.name}.`;
+  if (plan.vehicle.gotOff) return `Ingen reiser videre fra ${plan.vehicle.gotOff.stop.name}.`;
   return 'Ingen reiser videre akkurat nå.';
 }
 

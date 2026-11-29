@@ -1,33 +1,18 @@
 import { ENTUR_CLIENT_NAME } from '@/config';
 import { log } from '@/logging/logger';
 import { metresBetween } from '@/network/geometry';
-import type { Place, StopRef } from '@/model/types';
+import type { Place } from '@/model/types';
 
 const GEOCODER_URL = 'https://api.entur.io/geocoder/v1/autocomplete';
 
 /** Vestland county, so that a search for a stop name does not return its namesakes elsewhere. */
 const COUNTY = 'KVE:TopographicPlace:46';
 
-export interface StopHit extends StopRef {
-  /** Name with municipality, to tell stops with the same name apart: "Grana, Bergen". */
-  label: string;
-}
-
 interface GeocoderResponse {
   features: {
     properties: { id: string; name: string; label?: string; locality?: string; category?: string[] };
     geometry?: { coordinates: number[] };
   }[];
-}
-
-export function toStopHits(response: GeocoderResponse): StopHit[] {
-  return response.features
-    .filter((feature) => feature.properties.id.startsWith('NSR:StopPlace:'))
-    .map(({ properties }) => ({
-      id: properties.id,
-      name: properties.name,
-      label: properties.label ?? properties.name,
-    }));
 }
 
 /** How many places are suggested, and how many are asked for: Entur also answers with shops and districts, which are left out. */
@@ -86,13 +71,6 @@ async function askGeocoder(operation: string, text: string, params: Record<strin
     }
     throw error;
   }
-}
-
-/** Stops whose name matches what the traveller has typed so far. */
-export async function searchStops(text: string, options: SearchOptions = {}): Promise<StopHit[]> {
-  const query = text.trim();
-  if (query.length < 2) return [];
-  return toStopHits(await askGeocoder('stop_search', query, { layers: 'venue', size: '8' }, options));
 }
 
 /** Stops and addresses whose name matches what the traveller has typed so far. */

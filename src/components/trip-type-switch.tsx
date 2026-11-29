@@ -14,12 +14,7 @@ interface Props<T extends TripId> {
 const COMMUTES = Object.keys(TRIP_TYPES) as TripTypeId[];
 const LABELS: Record<TripId, string> = { toWork: TRIP_TYPES.toWork.label, fromWork: TRIP_TYPES.fromWork.label, oneOff: 'Annen' };
 
-/** The switch between "Til jobb" and "Fra jobb" from the approved sketches. */
-export function TripTypeSwitch(props: Props<TripTypeId>) {
-  return <Switch ids={COMMUTES} {...props} />;
-}
-
-/** The same with "Annen" for the one-off trip, on the front page. See docs/design/a-til-b.md. */
+/** The switch between "Til jobb", "Fra jobb" and "Annen" for the one-off trip, on the front page. See docs/design/a-til-b.md. */
 export function TripSwitch(props: Props<TripId>) {
   return <Switch<TripId> ids={[...COMMUTES, 'oneOff']} {...props} />;
 }

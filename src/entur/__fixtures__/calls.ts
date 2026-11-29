@@ -1,5 +1,5 @@
 import type { StopCall } from '@/entur/calls';
-import type { Leg, StopRef, TransferWalk } from '@/model/types';
+import type { StopRef } from '@/model/types';
 
 /** A Monday in winter time. */
 export const DAY = '2026-11-16';
@@ -64,34 +64,4 @@ export function journey(
       ...rest,
     };
   });
-}
-
-export const ride = (lines: string, from: StopRef, to: StopRef, mode = 'bus'): Leg => ({
-  kind: 'transit',
-  from,
-  to,
-  lines: lines.split(', '),
-  mode,
-});
-
-export const walk = (from: StopRef, to: StopRef, seconds?: number): Leg => ({ kind: 'walk', from, to, seconds });
-
-/** Entur's walking time between two platforms, as a mapping run saves it. */
-export function transferWalk(
-  from: StopRef,
-  fromPlatform: string | undefined,
-  to: StopRef,
-  toPlatform: string | undefined,
-  seconds: number,
-): TransferWalk {
-  const fromQuay = quayId(from, fromPlatform);
-  const toQuay = quayId(to, toPlatform);
-  return {
-    key: `${fromQuay}>${toQuay}`,
-    from: { id: fromQuay, platform: fromPlatform ?? null, stop: from },
-    to: { id: toQuay, platform: toPlatform ?? null, stop: to },
-    fromLines: [],
-    toLines: [],
-    seconds,
-  };
 }

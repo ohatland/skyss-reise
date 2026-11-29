@@ -9,7 +9,7 @@ import {
   rowsOnBoard,
   strandedAtStop,
 } from '@/core/on-board';
-import type { RideRow, TripCard, TripRow } from '@/engine/trips';
+import type { RideRow, TripCard, TripRow } from '@/core/trips';
 import type { OnBoardPlan } from '@/onboard/follow';
 import type { FollowedVehicle, VehicleStop } from '@/onboard/vehicle';
 
@@ -146,19 +146,15 @@ describe('without cards', () => {
     expect(noCardsText({ ...none, vehicle: null })).toBe('Fant ikke turen hos Entur.');
   });
 
-  it('says there is no saved way on from a stop the traveller waits at', () => {
-    expect(noCardsText({ ...none, vehicle: vehicle(stopAt(mohlenpris)) })).toBe('Ingen lagrede reiser videre fra Møhlenpris.');
-  });
-
-  it('does not call the trips saved when the plan is from the route network', () => {
-    expect(noCardsText({ ...none, engine: 'network', vehicle: vehicle(stopAt(mohlenpris)) })).toBe('Ingen reiser videre fra Møhlenpris.');
+  it('says there is no way on from a stop the traveller waits at', () => {
+    expect(noCardsText({ ...none, vehicle: vehicle(stopAt(mohlenpris)) })).toBe('Ingen reiser videre fra Møhlenpris.');
   });
 
   it('says there is no trip on, on board', () => {
     expect(noCardsText({ ...none, vehicle: vehicle() })).toBe('Ingen reiser videre akkurat nå.');
   });
 
-  it('offers to end the trip only at a stop with no saved way on', () => {
+  it('offers to end the trip only at a stop with no way on', () => {
     expect(strandedAtStop({ ...none, vehicle: vehicle(stopAt(mohlenpris)) })).toBe(true);
     expect(strandedAtStop({ ...none, vehicle: vehicle() })).toBe(false);
     expect(strandedAtStop({ ...none, vehicle: null })).toBe(false);

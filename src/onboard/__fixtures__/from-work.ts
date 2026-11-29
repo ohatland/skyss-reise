@@ -1,16 +1,15 @@
-import { at, journey, ride, stop, transferWalk, walk } from '@/engine/__fixtures__/calls';
-import { tripPaths } from '@/engine/paths';
+import { at, journey, stop } from '@/entur/__fixtures__/calls';
 import type { StopCall } from '@/entur/calls';
 import type { JourneyCall } from '@/entur/journey';
-import type { Alternative, StopRef } from '@/model/types';
+import type { StopRef } from '@/model/types';
+import { lookIn, stopsApart, type World } from '@/onboard/__fixtures__/network';
 import { vehicle } from '@/onboard/__fixtures__/vehicle';
-import { planOnBoard, type OnBoardPlan } from '@/onboard/follow';
+import type { OnBoardPlan } from '@/onboard/follow';
 import { afterLook, startSession, type OnBoardSession } from '@/onboard/session';
-import { NO_ROUTES, type SavedRoutes } from '@/storage/alternatives';
 
 /**
  * A trip from work on the 50E, with a change at Møhlenpris or at the bus
- * station, and a stop on the way, Danmarksplass, where no saved way goes on.
+ * station, and a stop on the way, Danmarksplass, where no way goes on.
  */
 export const work: StopRef = { id: 'place:work', name: 'Jobb' };
 export const krokasskiftet: StopRef = { id: 'NSR:StopPlace:32541', name: 'Krokåsskiftet' };
@@ -19,17 +18,12 @@ export const danmarksplass = stop('Danmarksplass');
 export const mohlenpris = stop('Møhlenpris');
 export const busstasjonen = stop('Bergen busstasjon');
 
-const alternatives: Alternative[] = [
-  { key: 'mohlenpris', tripType: 'fromWork', legs: [ride('50E', birkelandsskiftet, mohlenpris), ride('400, 410', mohlenpris, krokasskiftet)] },
-  { key: 'busstasjonen', tripType: 'fromWork', legs: [ride('50E', birkelandsskiftet, busstasjonen), ride('400, 410', busstasjonen, krokasskiftet)] },
-];
-export const routes: SavedRoutes = {
-  ...NO_ROUTES,
-  alternatives,
-  connections: [{ key: 'walk-birk', tripType: 'fromWork', anchor: birkelandsskiftet, legs: [walk(work, birkelandsskiftet, 1200)] }],
-  transferWalks: [transferWalk(mohlenpris, 'N', mohlenpris, 'S', 152)],
+/** The route network of the trip: four stops, none within a walk of another, and home where the trip ends. */
+export const world: World = {
+  tripType: 'fromWork',
+  stops: stopsApart([birkelandsskiftet, danmarksplass, mohlenpris, busstasjonen, krokasskiftet]),
+  target: { [krokasskiftet.id]: 0 },
 };
-export const paths = tripPaths(routes, 'fromWork');
 
 /** The 50E from Birkelandsskiftet: Danmarksplass 15:45, Møhlenpris 15:58:10, the bus station 16:05. */
 export const the50E = (options: Parameters<typeof vehicle>[3] = { left: 1 }) =>
@@ -61,7 +55,7 @@ export const onThe410 = startSession('fromWork', { serviceJourneyId: 'journey:a'
 
 /** The plan at a moment, for the session's vehicle with these calls. */
 export const look = (session: OnBoardSession, now: string, journeyCalls: JourneyCall[], calls: StopCall[] = busesHome): OnBoardPlan =>
-  planOnBoard('fromWork', paths, journeyCalls, calls, routes, new Date(at(now)), session.following, session.memory);
+  lookIn(world)({ journey: journeyCalls, calls, following: session.following, now: at(now), memory: session.memory });
 
 /** Looks, and gives the plan and the session after it with the question asked. */
 export function see(session: OnBoardSession, now: string, journeyCalls: JourneyCall[], calls: StopCall[] = busesHome) {

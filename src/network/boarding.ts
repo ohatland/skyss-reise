@@ -1,5 +1,5 @@
 import { osloIso } from '@/core/oslo-time';
-import { BOARDING_AHEAD_SECONDS, type BoardingChoice, type BoardingStop } from '@/engine/boarding';
+import { BOARDING_AHEAD_SECONDS, type BoardingChoice, type BoardingStop } from '@/core/boarding';
 import type { EnturQueryOptions } from '@/entur/client';
 import { timetableFor } from '@/network/plan';
 import { fetchExpected, withRealtime, type Expected } from '@/network/realtime';

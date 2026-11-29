@@ -1,4 +1,4 @@
-import { journey, type Visit } from '@/engine/__fixtures__/calls';
+import { journey, type Visit } from '@/entur/__fixtures__/calls';
 import type { StopCall } from '@/entur/calls';
 import type { JourneyCall } from '@/entur/journey';
 

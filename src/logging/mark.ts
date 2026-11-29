@@ -1,4 +1,4 @@
-import type { PlannedTrip, TripCard } from '@/engine/trips';
+import type { PlannedTrip, TripCard } from '@/core/trips';
 import { log, type LogProperties, type LogValue } from '@/logging/logger';
 import type { StopRef, TripId } from '@/model/types';
 import type { OnBoardState } from '@/onboard/store';
@@ -75,8 +75,6 @@ export interface FrontPageView {
   noRoutes: boolean;
   failed: boolean;
   showHidden: boolean;
-  /** Which engine made the cards: the search in the route network, or the saved alternatives of the old front page. */
-  engine?: 'network' | 'saved';
 }
 
 /** What the front page shows at this moment. */
@@ -86,7 +84,8 @@ export function frontPageSnapshot(view: FrontPageView): LogProperties {
   return {
     screen: 'before_departure' satisfies MarkScreen,
     tripType: view.tripType,
-    engine: view.engine ?? 'saved',
+    // The only engine there is. Kept so that marks read as those from before the old engine was removed.
+    engine: 'network',
     planAt: view.plan?.at ?? null,
     noRoutes: view.noRoutes,
     failed: view.failed,

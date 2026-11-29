@@ -21,7 +21,7 @@ import {
 import { arrivalLabel, rowsOnBoard } from '@/core/on-board';
 import { formatClock } from '@/core/time';
 import { formatMargin, type MarginStatus } from '@/core/transfer';
-import type { PlannedTrip, RideRow } from '@/engine/trips';
+import type { PlannedTrip, RideRow } from '@/core/trips';
 import { useTheme } from '@/hooks/use-theme';
 
 type ThemeValues = ReturnType<typeof useTheme>;

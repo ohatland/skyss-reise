@@ -1,6 +1,6 @@
 import { PLAN_MIN_MARGIN_SECONDS } from '@/core/transfer';
-import { transferKey, transfersOf, transfersThatMayBeCaught } from '@/engine/transfers';
-import { holdsWithMargin, isComfortable, rankTrips, type PlannedTrip, type RideRow, type TripCard } from '@/engine/trips';
+import { transferKey, transfersOf, transfersThatMayBeCaught } from '@/network/transfers';
+import { holdsWithMargin, isComfortable, rankTrips, type PlannedTrip, type RideRow, type TripCard } from '@/core/trips';
 import type { JourneyCall } from '@/entur/journey';
 import type { TripEnds, TripId } from '@/model/types';
 import { toTripCard } from '@/network/cards';
@@ -128,8 +128,7 @@ function beats(other: PlannedTrip, card: PlannedTrip): boolean {
  * boarded where the traveller is there first, and among such stops where the
  * transfer time is largest, the first of them when they are equal.
  *
- * The rules are those of docs/design/om-bord.md, as `planOnBoard` has them for
- * the saved alternatives: the active plan is there first with a minute on
+ * The rules are those of docs/design/om-bord.md: the active plan is there first with a minute on
  * every change and is held on to; a change forecast as missed stays, in red,
  * by what is remembered of it; and cards more than half an hour behind the
  * plan are kept for "show more". Cards another card beats are kept there too.
@@ -137,7 +136,7 @@ function beats(other: PlannedTrip, card: PlannedTrip): boolean {
 export function planOnBoardInNetwork(input: NetworkOnBoardInput): NetworkOnBoard {
   const { tripType, index, journey, following, now } = input;
   const before = input.memory ?? NO_MEMORY;
-  const base = { tripType, engine: 'network' as const, at: now.toISOString(), following };
+  const base = { tripType, at: now.toISOString(), following };
   const followed = follow(journey, following, now);
   if (!followed) {
     return { plan: { ...base, vehicle: null, ...cardsAroundPlan([], undefined), planReason: null, memory: before }, lookUp: [] };

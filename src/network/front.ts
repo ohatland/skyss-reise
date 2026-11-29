@@ -1,8 +1,8 @@
 import { JUST_LEFT_SECONDS } from '@/core/front-page';
 import { PLAN_MIN_MARGIN_SECONDS } from '@/core/transfer';
-import { BOARDING_AHEAD_SECONDS, type BoardingChoice, type BoardingStop } from '@/engine/boarding';
-import { transferKey, transfersOf, transfersThatMayBeCaught, type TransferMemory } from '@/engine/transfers';
-import { beats, cardsBestFirst, hideBeaten, holdsWithMargin, rankTrips, type RideRow, type TripCard } from '@/engine/trips';
+import { BOARDING_AHEAD_SECONDS, type BoardingChoice, type BoardingStop } from '@/core/boarding';
+import { transferKey, transfersOf, transfersThatMayBeCaught, type TransferMemory } from '@/network/transfers';
+import { beats, cardsBestFirst, hideBeaten, holdsWithMargin, rankTrips, type RideRow, type TripCard } from '@/core/trips';
 import type { TripEnds } from '@/model/types';
 import { toTripCard } from '@/network/cards';
 import { boardingPoints, earliestWith, momentAt, rideOf, secondsInto, type BoardingPoint, type FoundRide, type NextBusCard, type SearchIndex } from '@/network/search';
@@ -80,8 +80,7 @@ const ms = (time: string) => new Date(time).getTime();
 /**
  * The front page from the search in the route network: one card per vehicle
  * the traveller can board next, each with the way on. A pure function of its
- * input. The rules are those of docs/design/for-avreise.md, as `planFromCalls`
- * has them for the saved alternatives:
+ * input. The rules are those of docs/design/for-avreise.md:
  *
  * - A card shows the way on that is there first with at least a minute on
  *   every change. Failing that, the first with every change caught.

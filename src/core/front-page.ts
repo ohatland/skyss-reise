@@ -1,7 +1,7 @@
 import { osloOffsetMinutes } from '@/core/oslo-time';
 import { formatClock } from '@/core/time';
 import { formatMargin, marginStatus, type MarginStatus } from '@/core/transfer';
-import type { PlannedTrip, RideRow, Transfer, TripRow, WalkRow } from '@/engine/trips';
+import type { PlannedTrip, RideRow, Transfer, TripRow, WalkRow } from '@/core/trips';
 import { HERE, WORK } from '@/model/places';
 import { placeRef, type StopRef, type TripId, type TripTypeId } from '@/model/types';
 

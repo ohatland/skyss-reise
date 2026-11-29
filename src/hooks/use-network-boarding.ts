@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { REFRESH_INTERVAL_MS } from '@/config';
-import type { BoardingStop } from '@/engine/boarding';
+import type { BoardingStop } from '@/core/boarding';
 import { useActive } from '@/hooks/use-active';
 import { log } from '@/logging/logger';
 import { fetchBoardingInNetwork } from '@/network/boarding';

@@ -1,14 +1,13 @@
 import { departureMarking } from '@/core/departure-marking';
 import { marginStatus } from '@/core/transfer';
-import { keepsTimetable } from '@/engine/rides';
-import type { RideRow, TripCard, TripRow } from '@/engine/trips';
+import { keepsTimetable, type RideRow, type TripCard, type TripRow } from '@/core/trips';
 import { placeRef, type TripEnds } from '@/model/types';
 import { momentAt, type FoundRide, type NextBusCard } from '@/network/search';
 import type { NetworkStop } from '@/network/types';
 
 /**
  * A card from the search in the network in the shape the app's cards have,
- * so that the same card is drawn whichever engine made it. `date` is the date
+ * as the front page and on board draw them. `date` is the date
  * the times of the card count from; each vehicle has its own service date. The platform is
  * there for a vehicle whose forecast has been looked up. Entur's walking times
  * at a change are not known to the network, and are left out.

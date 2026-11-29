@@ -1,5 +1,5 @@
 import { setLogSinks, type LogProperties } from '@/logging/logger';
-import { accessOf, areaAround, buildNetwork, resolveStop, withRunTimes } from '@/network/build';
+import { accessOf, areaAround, buildNetwork, resolveStop, sortLines, withRunTimes } from '@/network/build';
 import { toLineNetwork, toPassings, toSampleJourneys } from '@/network/entur';
 import { walkSeconds, metresBetween } from '@/network/geometry';
 import type { NetworkStop } from '@/network/types';
@@ -210,5 +210,11 @@ describe('resolveStop', () => {
     const home = { id: 'home', name: 'Hjem', stopPlaceId: 'bus' };
     expect(await resolveStop(address, points)).toBe(address);
     expect(await resolveStop(home, points)).toBe(home);
+  });
+});
+
+describe('sortLines', () => {
+  it('sorts line codes numerically, with letter suffixes after the plain number', () => {
+    expect(sortLines(['400', '23E', '50E', '23', '1', '410', '23'])).toEqual(['1', '23', '23E', '50E', '400', '410']);
   });
 });

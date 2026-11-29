@@ -8,9 +8,6 @@ import { formatClock } from '@/core/time';
 import { useTheme } from '@/hooks/use-theme';
 import { log } from '@/logging/logger';
 import { buildNetwork, type BuildProgress } from '@/network/build';
-import { compareEngines, type Comparison } from '@/network/compare';
-import { indexTimetable } from '@/network/search';
-import { fetchTimetable } from '@/network/timetable';
 import type { Network } from '@/network/types';
 import { loadNetwork, saveNetwork } from '@/storage/network';
 
@@ -34,8 +31,6 @@ export default function NetworkScreen() {
   const [network, setNetwork] = useState<Network | null>(null);
   const [step, setStep] = useState<BuildProgress['step'] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [comparing, setComparing] = useState<string | null>(null);
-  const [comparison, setComparison] = useState<Comparison[]>([]);
 
   useEffect(() => {
     let current = true;
@@ -59,32 +54,6 @@ export default function NetworkScreen() {
       setMessage('Fikk ikke bygget rutenettet. Prøv igjen.');
     } finally {
       setStep(null);
-    }
-  };
-
-  /** Runs today's engine and the search in the network at the same moments, and lists what each is there with. */
-  const compare = async () => {
-    if (!network) return;
-    setMessage(null);
-    setComparison([]);
-    try {
-      setComparing('Henter rutetidene…');
-      const started = Date.now();
-      const timetable = await fetchTimetable(network, network.date);
-      const index = indexTimetable(timetable, network.stops, network.limits.transferWalkMetres);
-      const fetched = Date.now() - started;
-      const results: Comparison[] = [];
-      for (const tripType of ['toWork', 'fromWork'] as const) {
-        setComparing(tripType === 'toWork' ? 'Sammenligner til jobb…' : 'Sammenligner fra jobb…');
-        results.push(...(await compareEngines(index, network, tripType)));
-        setComparison([...results]);
-      }
-      log.event('engines_compared', { trips: timetable.trips.length, fetchMs: fetched, ms: Date.now() - started });
-    } catch (error) {
-      log.error(error, { where: 'compareEngines' });
-      setMessage('Fikk ikke sammenlignet. Prøv igjen.');
-    } finally {
-      setComparing(null);
     }
   };
 
@@ -126,42 +95,6 @@ export default function NetworkScreen() {
           Henter omtrent en halv megabyte fra Entur og tar noen sekunder.
         </Text>
 
-        {network && (
-          <Pressable
-            onPress={compare}
-            disabled={comparing !== null || step !== null}
-            accessibilityRole="button"
-            style={[styles.button, { borderColor: theme.border }, (comparing !== null || step !== null) && styles.dimmed]}>
-            <Text style={[styles.body, { color: theme.text }]}>{comparing ?? 'Sammenlign med dagens motor'}</Text>
-          </Pressable>
-        )}
-        {comparison.length > 0 && (
-          <View style={[styles.card, { borderColor: theme.border }]}>
-            <Text style={[styles.label, { color: theme.textMuted }]}>
-              Tidligst fremme {network?.date}, etter rutetid. Dagens motor på de lagrede alternativene, mot søk i nettet.
-            </Text>
-            {comparison.map((one) => (
-              <View key={`${one.tripType}|${one.at}`} style={styles.compared}>
-                <Text style={[styles.body, styles.value, { color: theme.text }]}>
-                  {one.tripType === 'toWork' ? 'Til' : 'Fra'} {formatClock(one.at)}: dagens {one.saved ? formatClock(one.saved.arrival) : '–'}, nettet{' '}
-                  {one.network ? formatClock(one.network.arrival) : '–'}
-                  {one.soonerSeconds === null ? '' : ` (${one.soonerSeconds >= 0 ? '+' : '−'}${Math.round(Math.abs(one.soonerSeconds) / 60)} min)`}
-                </Text>
-                <Text style={[styles.label, { color: theme.textMuted }]}>
-                  dagens {one.saved ? `${one.saved.lines.join(' › ')} · ${one.saved.cards} kort` : 'ingen'} | nettet{' '}
-                  {one.network ? `${one.network.lines.join(' › ')} · ${one.network.cards} kort` : 'ingen'}
-                </Text>
-                {/* Where the two differ by a minute or more, both cards are spelled out. */}
-                {one.soonerSeconds !== null && Math.abs(one.soonerSeconds) >= 60 && (
-                  <Text style={[styles.label, { color: theme.textMuted }]}>
-                    dagens: {one.saved?.detail.join(' · ')}
-                    {'\n'}nettet: {one.network?.detail.join(' · ')}
-                  </Text>
-                )}
-              </View>
-            ))}
-          </View>
-        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -187,7 +120,6 @@ const styles = StyleSheet.create({
   value: { fontVariant: ['tabular-nums'] },
   lines: { marginTop: Spacing.two },
   gap: { marginTop: Spacing.two },
-  compared: { marginTop: Spacing.two },
   button: {
     borderWidth: 1,
     borderRadius: Radius.control,

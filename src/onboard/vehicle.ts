@@ -1,8 +1,6 @@
-import type { TripPath } from '@/engine/paths';
-import { keepsTimetable, type Ride } from '@/engine/rides';
+import { keepsTimetable } from '@/core/trips';
 import type { JourneyCall } from '@/entur/journey';
-import { chainKey } from '@/mapping/pattern';
-import type { StopRef, TransitLeg } from '@/model/types';
+import type { StopRef } from '@/model/types';
 
 /** One run of a vehicle, as Entur and a card on the front page identify it. */
 export interface VehicleRef {
@@ -74,7 +72,7 @@ export interface FollowedVehicle extends VehicleRef {
   /** Every stop from where the traveller boarded (the first stop when that is not known) to the last. */
   route: VehicleStop[];
   /**
-   * The stops ahead where the traveller can get off and a saved way goes on,
+   * The stops ahead where the traveller can get off and a way goes on,
    * or where the trip ends, in the order the vehicle reaches them.
    */
   stops: VehicleStop[];
@@ -156,95 +154,6 @@ export function follow(journey: JourneyCall[], following: Following, now: Date):
 
 const stopOf = (call: JourneyCall): StopRef => ({ id: call.stopPlaceId, name: call.stopName });
 
-/**
- * The traveller's ride on the followed vehicle over a saved leg: from where
- * they boarded to the leg's second stop. Null when the vehicle is not of the
- * leg's lines, does not run the leg, or the traveller can no longer get off
- * at its second stop. Times the vehicle has been measured at stand for the
- * forecast.
- */
-export function vehicleRide(followed: Followed, leg: TransitLeg): { ride: Ride; alighting: number } | null {
-  const { calls, open } = followed;
-  const first = calls[followed.boarding ?? 0];
-  if (!leg.lines.includes(first.line)) return null;
-
-  const from = calls.findIndex((call) => call.stopPlaceId === leg.from.id);
-  if (from < 0) return null;
-  const alighting = calls.findIndex((call, index) => index > from && open[index] && call.stopPlaceId === leg.to.id);
-  if (alighting < 0) return null;
-  const last = calls[alighting];
-
-  const ride: Ride = {
-    serviceJourneyId: first.serviceJourneyId,
-    date: first.date,
-    line: first.line,
-    mode: first.transportMode,
-    destination: first.destination,
-    boarding: {
-      stop: stopOf(first),
-      quayId: first.quayId,
-      platform: first.platform,
-      aimed: first.aimedDeparture,
-      expected: first.actualDeparture ?? first.expectedDeparture,
-      realtime: first.realtime,
-      typicalDelay: first.typicalDelay,
-    },
-    alighting: {
-      stop: leg.to,
-      quayId: last.quayId,
-      platform: last.platform,
-      aimed: last.aimedArrival,
-      expected: last.actualArrival ?? last.expectedArrival,
-      realtime: last.realtime,
-      typicalDelay: last.typicalDelay,
-    },
-    started: first.started,
-    predictionInaccurate: last.predictionInaccurate,
-  };
-  return { ride, alighting };
-}
-
-/** A way on from the followed vehicle: the traveller's ride on it, then the rest of a saved path. */
-export interface OnwardPath {
-  path: TripPath;
-  /** The ride on the followed vehicle that is the first leg of the path. */
-  ride: Ride;
-  /** The call of the vehicle where the traveller gets off. */
-  alighting: number;
-}
-
-/**
- * The ways on from the followed vehicle: every saved path from a leg the
- * vehicle runs and the traveller can still get off at the end of, with that
- * leg replaced by the traveller's own ride. Paths that go on the same way from
- * the same stop are given once.
- */
-export function onwardPaths(paths: TripPath[], followed: Followed): OnwardPath[] {
-  // One leg per stop the traveller can get off at, so that the same ride is the same leg in every path.
-  const boardedLegs = new Map<number, TransitLeg>();
-  const byChain = new Map<string, OnwardPath>();
-
-  for (const path of paths) {
-    path.legs.forEach((leg, index) => {
-      if (leg.kind !== 'transit') return;
-      const found = vehicleRide(followed, leg);
-      if (!found) return;
-      const { ride, alighting } = found;
-
-      let boarded = boardedLegs.get(alighting);
-      if (!boarded) {
-        boarded = { kind: 'transit', from: ride.boarding.stop, to: leg.to, lines: [ride.line], mode: ride.mode };
-        boardedLegs.set(alighting, boarded);
-      }
-      const legs = [boarded, ...path.legs.slice(index + 1)];
-      const legsToAddress = Math.min(path.legsToAddress, path.legs.length - index);
-      const key = `${chainKey(legs)}|${legsToAddress}`;
-      if (!byChain.has(key)) byChain.set(key, { path: { legs, legsToAddress }, ride, alighting });
-    });
-  }
-  return [...byChain.values()];
-}
-
 function vehicleStop(call: JourneyCall, passed: boolean): VehicleStop {
   return {
     stop: stopOf(call),
@@ -258,8 +167,11 @@ function vehicleStop(call: JourneyCall, passed: boolean): VehicleStop {
   };
 }
 
-/** The followed vehicle as the screen and the trip log need it. `onward` are the ways on that were found for it. */
-export function describeVehicle(followed: Followed, onward: Pick<OnwardPath, 'alighting'>[]): FollowedVehicle {
+/**
+ * The followed vehicle as the screen and the trip log need it. `onward` are
+ * the ways on that were found for it, each by the call where the traveller gets off.
+ */
+export function describeVehicle(followed: Followed, onward: { alighting: number }[]): FollowedVehicle {
   const { calls, boarding, gotOff, passed } = followed;
   const first = calls[boarding ?? 0];
   const stops = calls.map((call, index) => vehicleStop(call, passed[index]));

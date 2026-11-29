@@ -1,7 +1,7 @@
 import { formatClock } from '@/core/time';
 import { formatMargin } from '@/core/transfer';
-import { at, stop } from '@/engine/__fixtures__/calls';
-import type { PlannedTrip } from '@/engine/trips';
+import { at, stop } from '@/entur/__fixtures__/calls';
+import type { PlannedTrip } from '@/core/trips';
 import type { JourneyCall, JourneyCallsResponse } from '@/entur/journey';
 import { setLogSinks } from '@/logging/logger';
 import { followInNetwork } from '@/network/follow';
@@ -134,7 +134,6 @@ describe('followInNetwork', () => {
     const { asked, fetchImpl } = entur([the50E(), the410(), the400]);
     const plan = await followInNetwork(network(), 'fromWork', on50E, new Date(at('15:40')), { entur: { fetchImpl } });
     expect(asked).toEqual(['timetable', 'journey journey:50E', 'forecast journey:a, journey:c']);
-    expect(plan.engine).toBe('network');
     expect(plan.vehicle).toMatchObject({ line: '50E', destination: 'Bergen busstasjon', live: true });
   });
 
@@ -175,14 +174,12 @@ describe('followInNetwork', () => {
 describe('a trip on board planned in the route network', () => {
   const yes = (question: Question, time: string): Answer => ({ question, yes: true, source: 'traveller', at: at(time) });
 
-  it('goes from boarding to the last stop by the questions, with nothing saved', async () => {
+  it('goes from boarding to the last stop by the questions', async () => {
     const net = network();
     const look = (session: OnBoardSession, time: string, journeys: JourneyCall[][]) =>
-      // No saved alternatives are given: reading them would throw in a test.
       refresh(session, new Date(at(time)), { network: net, entur: { fetchImpl: entur(journeys).fetchImpl } });
 
-    const started = startSession('fromWork', { serviceJourneyId: 'journey:50E', date: DAY, boardedAt: birkelandsskiftet.id }, 'network');
-    expect(started.engine).toBe('network');
+    const started = startSession('fromWork', { serviceJourneyId: 'journey:50E', date: DAY, boardedAt: birkelandsskiftet.id });
 
     // On the 50E: the plan is the 410 from Møhlenpris.
     const riding = await look(started, '15:40', [the50E(), the410(), the400]);
@@ -210,7 +207,7 @@ describe('a trip on board planned in the route network', () => {
     expect(onward.session.following).toEqual({ serviceJourneyId: 'journey:a', date: DAY, boardedAt: mohlenpris.id });
     expect(onward.plan.vehicle).toMatchObject({ line: '410', destination: 'Krokåsskiftet' });
     expect(card(onward.plan.activePlan!)).toEqual(['Fremme 16:36']);
-    // The look while the 410 was gone from the stop had no plan to hold on to, as with the saved alternatives.
+    // The look while the 410 was gone from the stop had no plan to hold on to.
     expect(onward.plan.planReason).toBe('first');
 
     // At Krokåsskiftet the trip ends.
@@ -220,7 +217,7 @@ describe('a trip on board planned in the route network', () => {
   });
 
   it('throws when no route network is built', async () => {
-    const started = startSession('fromWork', { serviceJourneyId: 'journey:50E', date: DAY, boardedAt: birkelandsskiftet.id }, 'network');
+    const started = startSession('fromWork', { serviceJourneyId: 'journey:50E', date: DAY, boardedAt: birkelandsskiftet.id });
     await expect(refresh(started, new Date(at('15:40')), { network: null, entur: { fetchImpl: entur([the50E()]).fetchImpl } })).rejects.toThrow('No route network');
   });
 
@@ -230,7 +227,7 @@ describe('a trip on board planned in the route network', () => {
       to: { id: busstasjonen.id, name: busstasjonen.name, stopPlaceId: busstasjonen.id },
     };
     const boarded = { serviceJourneyId: 'journey:50E', date: DAY, boardedAt: birkelandsskiftet.id };
-    const started = startSession('oneOff', boarded, 'network', { ...network(), ends });
+    const started = startSession('oneOff', boarded, { ...network(), ends });
     const seen = await refresh(started, new Date(at('15:40')), { entur: { fetchImpl: entur([the50E(), the410(), the400]).fetchImpl } });
     expect(seen.plan.activePlan?.to).toEqual(busstasjonen);
     // What the trip is followed in stays with it from one look to the next.
@@ -238,7 +235,7 @@ describe('a trip on board planned in the route network', () => {
   });
 
   it('does not plan a one-off trip in the network of the commutes', async () => {
-    const started = startSession('oneOff', { serviceJourneyId: 'journey:50E', date: DAY, boardedAt: birkelandsskiftet.id }, 'network');
+    const started = startSession('oneOff', { serviceJourneyId: 'journey:50E', date: DAY, boardedAt: birkelandsskiftet.id });
     await expect(refresh(started, new Date(at('15:40')), { entur: { fetchImpl: entur([the50E()]).fetchImpl } })).rejects.toThrow('No route network');
   });
 });

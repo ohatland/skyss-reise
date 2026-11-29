@@ -1,7 +1,7 @@
 import { formatClock } from '@/core/time';
 import { formatMargin } from '@/core/transfer';
 import { missedTransferText } from '@/core/front-page';
-import type { TripCard } from '@/engine/trips';
+import type { TripCard } from '@/core/trips';
 import { setLogSinks } from '@/logging/logger';
 import { TRIP_TYPES } from '@/model/places';
 import { linesAndStopsOf } from '@/network/cards';

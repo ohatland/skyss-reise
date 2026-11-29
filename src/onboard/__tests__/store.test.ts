@@ -6,13 +6,12 @@ import {
   busesHome,
   krokasskiftet,
   mohlenpris,
-  paths,
-  routes,
   the410,
   the50E,
+  world as network,
 } from '@/onboard/__fixtures__/from-work';
-import { at } from '@/engine/__fixtures__/calls';
-import { planOnBoard } from '@/onboard/follow';
+import { at } from '@/entur/__fixtures__/calls';
+import { lookIn } from '@/onboard/__fixtures__/network';
 import { afterLook } from '@/onboard/session';
 import { createOnBoardStore, type Look } from '@/onboard/store';
 
@@ -26,7 +25,7 @@ function world() {
   const look: Look = async (session, now = new Date()) => {
     if (failing) throw new Error('Entur is down');
     const journey = journeys[session.following.serviceJourneyId] ?? [];
-    const plan = planOnBoard('fromWork', paths, journey, calls, routes, now, session.following, session.memory);
+    const plan = lookIn(network)({ journey, calls, following: session.following, now: now.toISOString(), memory: session.memory });
     return { plan, ...afterLook(session, plan) };
   };
   return {
@@ -191,7 +190,7 @@ describe('getting off', () => {
     expect(store.gotOff(moment('15:45:20'))).toBe(false);
   });
 
-  it('at a stop with no saved way on, can be followed by ending the trip', async () => {
+  it('at a stop with no way on, can be followed by ending the trip', async () => {
     const { store, entur } = boardThe50E();
     entur.set('journey:50E', the50E({ left: 1, standing: true }));
     await store.refresh(moment('15:45:10'));
