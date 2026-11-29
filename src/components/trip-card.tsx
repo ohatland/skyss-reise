@@ -104,8 +104,8 @@ function BeforeDepartureTimes({ trip, showLabels, theme }: { trip: PlannedTrip; 
     <>
       {showLabels && (
         <View style={styles.spread}>
-          <Text style={[styles.label, { color: theme.textMuted }]}>{labels.start}</Text>
-          <Text style={[styles.label, { color: theme.textMuted }]}>{labels.end}</Text>
+          <Text style={[styles.label, styles.shrink, { color: theme.textMuted }]}>{labels.start}</Text>
+          <Text style={[styles.label, styles.shrink, { color: theme.textMuted }]}>{labels.end}</Text>
         </View>
       )}
       <View style={styles.spread}>
@@ -237,7 +237,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     marginTop: Spacing.two,
   },
-  spread: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  spread: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', columnGap: Spacing.two },
+  // An address can be long: the two labels share the width.
+  shrink: { flexShrink: 1 },
   baseline: { flexDirection: 'row', alignItems: 'baseline' },
   label: { fontSize: FontSize.label, lineHeight: 16 },
   body: { fontSize: FontSize.body, lineHeight: 19 },

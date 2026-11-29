@@ -1,6 +1,6 @@
 import { marginStatus, type MarginStatus } from '@/core/transfer';
 import type { PlannedTrip, RideRow } from '@/engine/trips';
-import type { StopRef, TripTypeId } from '@/model/types';
+import type { StopRef, TripId } from '@/model/types';
 import type { OnBoardPlan } from '@/onboard/follow';
 import type { Answer } from '@/onboard/session';
 import type { FollowedVehicle, MeasuredTime, VehicleRef, VehicleStop } from '@/onboard/vehicle';
@@ -88,7 +88,7 @@ export type LogEvent =
  * measured. Plain data, so that it can be stored and sent as it is.
  */
 export interface TripLog {
-  tripType: TripTypeId;
+  tripType: TripId;
   startedAt: string;
   finishedAt: string | null;
   /**
@@ -121,7 +121,7 @@ const rideRows = (trip: PlannedTrip): RideRow[] => trip.rows.flatMap((row) => (r
 const sameVehicle = (a: VehicleRef, b: VehicleRef) => a.serviceJourneyId === b.serviceJourneyId && a.date === b.date;
 
 /** Starts the log of a trip, when the traveller says they have boarded. */
-export function startLog(tripType: TripTypeId, at: Date): TripLog {
+export function startLog(tripType: TripId, at: Date): TripLog {
   return {
     tripType,
     startedAt: at.toISOString(),
@@ -508,7 +508,7 @@ export interface PlanReport {
 
 /** What a trip report is made of. */
 export interface TripReport {
-  tripType: TripTypeId;
+  tripType: TripId;
   startedAt: string;
   finishedAt: string | null;
   /** The plan as it stood when the traveller boarded. Null when the app had no plan then. */

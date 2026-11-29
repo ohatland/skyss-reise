@@ -6,23 +6,22 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/screen-header';
 import { VehicleMap } from '@/components/vehicle-map';
 import { FontSize, Radius, Spacing } from '@/constants/theme';
-import { defaultTripType } from '@/core/front-page';
+import { tripOfParam } from '@/core/front-page';
 import { delayStatus, delayText } from '@/core/map';
 import { formatClock } from '@/core/time';
 import type { VehiclePosition } from '@/entur/vehicles';
 import { useTheme } from '@/hooks/use-theme';
 import { useVehicleMap } from '@/hooks/use-vehicle-map';
-import type { TripTypeId } from '@/model/types';
 
 /**
  * The map: where the buses on the lines of the front page's cards are now,
- * and how late each one is. The trip type is the one the front page was on. A press on a bus shows its line, where it is headed and its delay.
+ * and how late each one is. The trip is the one the front page was on. A press on a bus shows its line, where it is headed and its delay.
  * See docs/design/kart.md.
  */
 export default function MapScreen() {
   const theme = useTheme();
-  const params = useLocalSearchParams<{ tripType?: TripTypeId }>();
-  const tripType: TripTypeId = params.tripType === 'toWork' || params.tripType === 'fromWork' ? params.tripType : defaultTripType(new Date());
+  const params = useLocalSearchParams<{ tripType?: string }>();
+  const tripType = tripOfParam(params.tripType, new Date());
   const { vehicles, stops, noNetwork, noLines, failed, at, refresh } = useVehicleMap(tripType);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const shown = vehicles ?? [];
@@ -45,7 +44,7 @@ export default function MapScreen() {
           </Text>
         </Pressable>
       )}
-      {noNetwork && <Text style={[styles.body, styles.notice, { color: theme.textSecondary }]}>Rutenettet er ikke bygget ennå, så det er ingen linjer å vise.</Text>}
+      {noNetwork && <Text style={[styles.body, styles.notice, { color: theme.textSecondary }]}>{tripType === 'oneOff' ? 'Ingen reise er valgt ennå' : 'Rutenettet er ikke bygget ennå'}, så det er ingen linjer å vise.</Text>}
       {noLines && <Text style={[styles.body, styles.notice, { color: theme.textSecondary }]}>Ingen reiser akkurat nå, så det er ingen linjer å vise.</Text>}
       {vehicles && !noNetwork && !noLines && shown.length === 0 && (
         <Text style={[styles.body, styles.notice, { color: theme.textSecondary }]}>Ingen busser melder posisjon akkurat nå.</Text>

@@ -97,6 +97,23 @@ describe('the traveller’s own places', () => {
   });
 });
 
+describe('a one-off trip', () => {
+  it('is marked with its lines and times, and nothing that tells where it goes', () => {
+    const question = { kind: 'gotOff' as const, stop: { id: 'NSR:StopPlace:1', name: 'Dolvik' }, platform: null };
+    const snapshots = [
+      frontPageSnapshot({ tripType: 'oneOff', plan, noRoutes: false, failed: false, showHidden: true }),
+      onBoardSnapshot({ ...state, session: { ...onThe50E, tripType: 'oneOff' }, question }, true),
+    ];
+    const text = JSON.stringify(snapshots);
+
+    expect(snapshots[0]).toMatchObject({ tripType: 'oneOff', cardList: expect.arrayContaining([expect.objectContaining({ leaveAt: null, walkSeconds: null })]) });
+    expect(text).toContain('50E');
+    const names = [...plan.trips, ...plan.hidden].flatMap((trip) => trip.rows.flatMap((row) => [row.from.name, row.to.name, ...(row.kind === 'ride' ? [row.destination] : [])]));
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of ['Dolvik', 'journey:', 'NSR:', ...names]) expect(text).not.toContain(name);
+  });
+});
+
 describe('pressing the flag', () => {
   it('sends the mark at once, with its id and the moment', () => {
     const now = new Date('2026-11-16T07:14:00Z');

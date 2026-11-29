@@ -223,4 +223,22 @@ describe('a trip on board planned in the route network', () => {
     const started = startSession('fromWork', { serviceJourneyId: 'journey:50E', date: DAY, boardedAt: birkelandsskiftet.id }, 'network');
     await expect(refresh(started, new Date(at('15:40')), { network: null, entur: { fetchImpl: entur([the50E()]).fetchImpl } })).rejects.toThrow('No route network');
   });
+
+  it('follows a one-off trip in the network it was found in, to where it ends', async () => {
+    const ends = {
+      from: { id: birkelandsskiftet.id, name: birkelandsskiftet.name, stopPlaceId: birkelandsskiftet.id },
+      to: { id: busstasjonen.id, name: busstasjonen.name, stopPlaceId: busstasjonen.id },
+    };
+    const boarded = { serviceJourneyId: 'journey:50E', date: DAY, boardedAt: birkelandsskiftet.id };
+    const started = startSession('oneOff', boarded, 'network', { ...network(), ends });
+    const seen = await refresh(started, new Date(at('15:40')), { entur: { fetchImpl: entur([the50E(), the410(), the400]).fetchImpl } });
+    expect(seen.plan.activePlan?.to).toEqual(busstasjonen);
+    // What the trip is followed in stays with it from one look to the next.
+    expect(seen.session.network?.ends).toEqual(ends);
+  });
+
+  it('does not plan a one-off trip in the network of the commutes', async () => {
+    const started = startSession('oneOff', { serviceJourneyId: 'journey:50E', date: DAY, boardedAt: birkelandsskiftet.id }, 'network');
+    await expect(refresh(started, new Date(at('15:40')), { entur: { fetchImpl: entur([the50E()]).fetchImpl } })).rejects.toThrow('No route network');
+  });
 });

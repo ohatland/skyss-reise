@@ -16,7 +16,7 @@ import {
   type TripOptions,
 } from '@/engine/trips';
 import { log } from '@/logging/logger';
-import type { StopRef, TransitLeg, TripTypeId } from '@/model/types';
+import type { StopRef, TransitLeg, TripId, TripTypeId } from '@/model/types';
 import {
   describeVehicle,
   follow,
@@ -68,7 +68,7 @@ export interface PlanMemory extends TransferMemory {
 
 /** The ways on from the vehicle the traveller is on, at one moment. */
 export interface OnBoardPlan {
-  tripType: TripTypeId;
+  tripType: TripId;
   /** Set when the plan is from the search in the route network, and not from the saved alternatives. */
   engine?: 'network';
   /** The moment the plan is for, ISO 8601. */

@@ -1,5 +1,6 @@
 import { log as appLog } from '@/logging/logger';
-import type { TripTypeId } from '@/model/types';
+import type { TripId } from '@/model/types';
+import type { Network } from '@/network/types';
 import type { OnBoardPlan } from '@/onboard/follow';
 import {
   answer,
@@ -87,12 +88,13 @@ export function createOnBoardStore(look: Look = refresh) {
     /**
      * The traveller says they have boarded this vehicle. Replaces any trip before it. The engine is that of
      * where they said it: the route network for a card found by the search in it, otherwise the saved alternatives.
+     * A one-off trip brings the network it was found in.
      */
-    start(tripType: TripTypeId, boarded: Boarded & { line: string; destination: string }, now: Date = new Date(), engine: Engine = 'saved') {
+    start(tripType: TripId, boarded: Boarded & { line: string; destination: string }, now: Date = new Date(), engine: Engine = 'saved', network?: Network) {
       stopLooking();
       const { line, destination, ...vehicle } = boarded;
       set({
-        session: startSession(tripType, vehicle, engine),
+        session: startSession(tripType, vehicle, engine, network),
         boarded: { line, destination },
         plan: null,
         question: null,

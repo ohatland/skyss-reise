@@ -1,3 +1,4 @@
+import { TRIP_TYPES } from '@/model/places';
 import { toTripCard } from '@/network/cards';
 import { toExpected, withExpected, withRealtime } from '@/network/realtime';
 import { indexTimetable, nextBusCards } from '@/network/search';
@@ -91,9 +92,9 @@ describe('the search with forecasts', () => {
 describe('a card whose vehicle the traveller is walking to', () => {
   it('tells when to leave until that moment has passed, and then when the vehicle leaves', () => {
     const [found] = nextBusCards(indexTimetable(base, stops, 300), { [HOME]: 300 }, { work: 0 }, at('06:50'), { aheadSeconds: 3600, transferSeconds: 60 });
-    const before = toTripCard(found, 'toWork', '2026-11-30', at('06:50'));
+    const before = toTripCard(found, TRIP_TYPES.toWork, '2026-11-30', at('06:50'));
     expect(before).toMatchObject({ leaveAt: '2026-11-30T05:55:00.000Z', late: false });
-    const walking = toTripCard(found, 'toWork', '2026-11-30', at('06:57'));
+    const walking = toTripCard(found, TRIP_TYPES.toWork, '2026-11-30', at('06:57'));
     expect(walking).toMatchObject({ leaveAt: '2026-11-30T05:55:00.000Z', late: true });
     // The walk is still told, as a row the card folds in under the first vehicle.
     expect(walking.rows[0]).toMatchObject({ kind: 'walk', position: 'start', seconds: 300 });
@@ -105,7 +106,7 @@ describe('platforms', () => {
     const looked = new Map([
       ['journey:23E', toExpected([call('b', '07:22:00', '07:22:00', null, 'D'), call('work', '07:40:00', '07:40:00', null, '')], midnight)],
     ]);
-    const card = toTripCard(cards(withRealtime(base, looked))[0], 'toWork', '2026-11-30');
+    const card = toTripCard(cards(withRealtime(base, looked))[0], TRIP_TYPES.toWork, '2026-11-30');
     const rides = card.rows.flatMap((row) => (row.kind === 'ride' ? [row] : []));
     expect(rides.map((ride) => [ride.line, ride.fromPlatform, ride.toPlatform])).toEqual([
       ['410', null, null],
@@ -117,7 +118,7 @@ describe('platforms', () => {
 describe('toTripCard', () => {
   it("gives the card the shape of the app's cards: one per bus to board, with times, markings and transfer times", () => {
     const late = new Map([['journey:410', toExpected([call(HOME, '07:00:00', '07:01:00', '07:01:00'), call('a', '07:10:00', '07:11:00'), call('b', '07:20:00', '07:20:30')], midnight)]]);
-    const card = toTripCard(cards(withRealtime(base, late))[0], 'toWork', '2026-11-30');
+    const card = toTripCard(cards(withRealtime(base, late))[0], TRIP_TYPES.toWork, '2026-11-30');
 
     expect(card.cardKey).toBe('journey:410@2026-11-30');
     expect(card.leaveAt).toBeNull();

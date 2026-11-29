@@ -2,7 +2,7 @@ import { PLAN_MIN_MARGIN_SECONDS } from '@/core/transfer';
 import { transferKey, transfersOf, transfersThatMayBeCaught } from '@/engine/transfers';
 import { holdsWithMargin, isComfortable, rankTrips, type PlannedTrip, type RideRow, type TripCard } from '@/engine/trips';
 import type { JourneyCall } from '@/entur/journey';
-import type { TripTypeId } from '@/model/types';
+import type { TripEnds, TripId } from '@/model/types';
 import { toTripCard } from '@/network/cards';
 import { earliestWith, momentAt, secondsInto, type FoundRide, type SearchIndex } from '@/network/search';
 import type { Access, NetworkStop } from '@/network/types';
@@ -49,7 +49,9 @@ interface Way {
 }
 
 export interface NetworkOnBoardInput {
-  tripType: TripTypeId;
+  tripType: TripId;
+  /** The places the trip is between, for the labels of the cards. */
+  ends: TripEnds;
   /** The day's timetable laid out for searching, with Entur's forecast for the vehicles looked up so far. */
   index: SearchIndex;
   /** The stops where the trip ends, with the walk from each to the address. */
@@ -333,7 +335,7 @@ export function planOnBoardInNetwork(input: NetworkOnBoardInput): NetworkOnBoard
   const toTrip = (way: Way, missed: (number | null)[] = []): TripCard => {
     const card = toTripCard(
       { rides: way.rides, leaveAt: way.rides[0].departs, arrival: way.arrival, walkSecondsBefore: 0, walkSecondsAfter: way.walkSecondsAfter },
-      tripType,
+      input.ends,
       date,
     );
     let ride = -1;

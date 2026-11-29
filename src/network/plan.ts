@@ -3,12 +3,12 @@ import type { EnturQueryOptions } from '@/entur/client';
 import type { BoardingStop } from '@/engine/boarding';
 import type { TripCard } from '@/engine/trips';
 import { log } from '@/logging/logger';
-import type { TripTypeId } from '@/model/types';
-import { accessFor } from '@/network/compare';
+import type { TripId } from '@/model/types';
 import { CARDS_AHEAD_SECONDS, planFrontPage, type FrontMemory, type FrontPage } from '@/network/front';
 import { expectedKey, fetchExpected, withRealtime, type Expected } from '@/network/realtime';
 import { indexTimetable, secondsInto } from '@/network/search';
 import { fetchTimetable, joinTimetables, type Timetable } from '@/network/timetable';
+import { accessFor, endsOf } from '@/network/trip';
 import type { Network } from '@/network/types';
 
 /** How many times the forecasts of the vehicles in the cards are looked up and the search run again. */
@@ -41,7 +41,7 @@ export function datesBeside(date: string, nowSeconds: number): string[] {
 }
 
 export interface NetworkPlan {
-  tripType: TripTypeId;
+  tripType: TripId;
   at: string;
   /** One card per bus to board next, the best one on top. */
   trips: TripCard[];
@@ -93,7 +93,7 @@ export interface NetworkPlanDeps {
  * the runs of the day before that are still under way are searched too, and
  * late in the evening those of the day after. Throws when Entur cannot be reached.
  */
-export async function planInNetwork(network: Network, tripType: TripTypeId, now: Date = new Date(), deps: NetworkPlanDeps = {}): Promise<NetworkPlan> {
+export async function planInNetwork(network: Network, tripType: TripId, now: Date = new Date(), deps: NetworkPlanDeps = {}): Promise<NetworkPlan> {
   const entur = deps.entur ?? {};
   const date = osloDate(now);
   const nowSeconds = secondsInto(date, now);
@@ -114,7 +114,7 @@ export async function planInNetwork(network: Network, tripType: TripTypeId, now:
   for (let round = 0; round <= ROUNDS; round++) {
     const searching = Date.now();
     const index = indexTimetable(expected.size ? withRealtime(base, expected) : base, network.stops, network.limits.transferWalkMetres);
-    found = planFrontPage({ tripType, index, origin, target, now, memory: deps.memory ?? null, lookUpBoarding: deps.boarding });
+    found = planFrontPage({ ends: endsOf(network, tripType), index, origin, target, now, memory: deps.memory ?? null, lookUpBoarding: deps.boarding });
     searchMs += Date.now() - searching;
     if (round === ROUNDS) break;
 

@@ -1,3 +1,5 @@
+import type { TripEnds } from '@/model/types';
+
 /** A stop place in the network, with where it is. */
 export interface NetworkStop {
   id: string;
@@ -42,6 +44,11 @@ export interface Network {
   /** The fastest way through in each direction with no waiting, in seconds. Null where there is none. */
   fastestSeconds: { toWork: number | null; fromWork: number | null };
   limits: NetworkLimits;
+  /**
+   * The two places of a one-off trip. `fastestSeconds.toWork` is then the way
+   * from the first to the second. Absent in the network of the commutes.
+   */
+  ends?: TripEnds;
 }
 
 /** What decides which lines are in. */

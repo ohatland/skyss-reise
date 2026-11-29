@@ -1,5 +1,5 @@
-import { setLogSinks } from '@/logging/logger';
-import { accessOf, areaAround, buildNetwork, withRunTimes } from '@/network/build';
+import { setLogSinks, type LogProperties } from '@/logging/logger';
+import { accessOf, areaAround, buildNetwork, resolveStop, withRunTimes } from '@/network/build';
 import { toLineNetwork, toPassings, toSampleJourneys } from '@/network/entur';
 import { walkSeconds, metresBetween } from '@/network/geometry';
 import type { NetworkStop } from '@/network/types';
@@ -148,5 +148,67 @@ describe('buildNetwork', () => {
     expect(network.stops.map((stop) => stop.name)).toEqual(['Hjemme', 'Midt', 'Jobben']);
     // Thirty minutes on the 410, which stops at the door. No line leads back, so there is no way from work.
     expect(network.fastestSeconds).toEqual({ toWork: 1800, fromWork: null });
+  });
+
+  it('keeps the places of a one-off trip with the network, and logs nothing about it', async () => {
+    const events: { name: string; properties: LogProperties }[] = [];
+    setLogSinks([{ event: (name, properties) => events.push({ name, properties }), error: jest.fn() }]);
+    const passing = (id: string, time: string) => ({ quay: { stopPlace: { id } }, arrival: { time, dayOffset: 0 }, departure: { time, dayOffset: 0 } });
+    const answers: Record<string, unknown> = {
+      NetworkLines: { lines: [{ id: 'L1', publicCode: '3', transportMode: 'bus', journeyPatterns: [{ id: 'p1', quays: [place('a', 60.42), place('b', 60.35)] }] }] },
+      NetworkJourneys: { lines: [{ journeyPatterns: [{ id: 'p1', serviceJourneysForDate: [{ id: 'j1' }] }] }] },
+      NetworkPassings: { j0: { passingTimes: [passing('a', '07:00:00'), passing('b', '07:10:00')] } },
+      StopLocations: { stopPlaces: [{ id: 'a', name: 'Terminalen', latitude: 60.42, longitude: 5.2 }, { id: 'b', name: 'Torget', latitude: 60.35, longitude: 5.2 }] },
+    };
+    const fetchImpl = (async (_url: string, init: { body: string }) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: answers[/query (\w+)/.exec(JSON.parse(init.body).query)![1]] }),
+    })) as unknown as typeof fetch;
+    const from = { id: 'parent', name: 'Terminalen', stopPlaceId: 'parent', coordinates: { latitude: 60.42, longitude: 5.2 } };
+    const to = { id: '42', name: 'Torget 1', coordinates: { latitude: 60.351, longitude: 5.2 } };
+
+    const network = await buildNetwork({ entur: { fetchImpl }, now: new Date('2026-11-28T12:00:00+01:00'), ends: { from, to } });
+
+    expect(network.ends).toEqual({ from: { ...from, stopPlaceIds: ['a'] }, to });
+    expect(network.lines).toEqual(['3']);
+    expect(network.fastestSeconds.toWork).toBeCloseTo(600 + walkSeconds(metresBetween(to.coordinates, { latitude: 60.35, longitude: 5.2 })));
+    expect([...new Set(events.map((event) => event.name))]).toEqual(['entur_call']);
+    expect(JSON.stringify(events)).not.toMatch(/Terminalen|Torget/);
+  });
+});
+
+describe('resolveStop', () => {
+  const coordinates = { latitude: 60.388, longitude: 5.334 };
+  const points = new Map([
+    ['tram', { latitude: 60.389, longitude: 5.334 }],
+    ['bus', { latitude: 60.387, longitude: 5.334 }],
+    ['other', { latitude: 60.388, longitude: 5.335 }],
+    ['namesake', { latitude: 60.5, longitude: 5.334 }],
+  ]);
+  const names: Record<string, string> = { tram: 'Terminalen', bus: 'Terminalen', other: 'Kaien', namesake: 'Terminalen' };
+  const fetchImpl = (async (_url: string, init: { body: string }) => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ data: { stopPlaces: JSON.parse(init.body).variables.ids.map((id: string) => ({ id, name: names[id], ...points.get(id) })) } }),
+  })) as unknown as typeof fetch;
+  const resolve = (id: string, name: string) => resolveStop({ id, name, stopPlaceId: id, coordinates }, points, { fetchImpl });
+
+  it('is every stop place near it with its name, also where no line calls at the stop itself', async () => {
+    expect((await resolve('parent', 'Terminalen')).stopPlaceIds).toEqual(['tram', 'bus']);
+    expect((await resolve('bus', 'Terminalen')).stopPlaceIds).toEqual(['bus', 'tram']);
+  });
+
+  it('takes a stop none of the lines call at as an address', async () => {
+    const found = await resolve('gone', 'Nedlagt');
+    expect(found).toEqual({ id: 'gone', name: 'Nedlagt', coordinates });
+    expect(accessOf(found, [{ id: 'bus', name: 'Terminalen', latitude: 60.387, longitude: 5.334 }], 2000)).toHaveProperty('bus');
+  });
+
+  it('leaves an address and a stop of the commutes as they are', async () => {
+    const address = { id: '1', name: 'Torget 1', coordinates };
+    const home = { id: 'home', name: 'Hjem', stopPlaceId: 'bus' };
+    expect(await resolveStop(address, points)).toBe(address);
+    expect(await resolveStop(home, points)).toBe(home);
   });
 });

@@ -6,6 +6,8 @@ import {
   defaultTripType,
   labelsOnEveryCard,
   missedTransferText,
+  placeName,
+  tripOfParam,
   transferSpoken,
   transferWalkLine,
   typicalDelayText,
@@ -13,6 +15,8 @@ import {
   walkText,
 } from '@/core/front-page';
 import type { PlannedTrip, RideRow, Transfer, WalkRow } from '@/engine/trips';
+import { HERE, WORK } from '@/model/places';
+import { placeRef } from '@/model/types';
 
 const work = { id: 'place:work', name: 'Jobb' };
 const krokas = { id: 'NSR:StopPlace:32541', name: 'Krokåsskiftet' };
@@ -262,5 +266,23 @@ describe('the walk under a transfer time', () => {
     expect(transferSpoken(transfer(260, 0))).toBe('overgangstid 4:20');
     expect(transferSpoken(transfer(93, 536, true))).toBe('overgangstid 1:33');
     expect(transferSpoken(transfer(-10, 20))).toBe('overgangstid −0:10');
+  });
+});
+
+describe('the names of places', () => {
+  it('have a small letter where they are common nouns, and an address keeps its own', () => {
+    expect(placeName(placeRef(WORK))).toBe('jobb');
+    expect(placeName(placeRef(HERE))).toBe('min posisjon');
+    expect(placeName(placeRef({ id: '256', name: 'Torget 1', coordinates: { latitude: 60, longitude: 5 } }))).toBe('Torget 1');
+  });
+});
+
+describe('tripOfParam', () => {
+  it('is the trip the parameter names, and that of the time of day otherwise', () => {
+    const morning = new Date('2026-11-30T07:00:00+01:00');
+    expect(tripOfParam('oneOff', morning)).toBe('oneOff');
+    expect(tripOfParam('fromWork', morning)).toBe('fromWork');
+    expect(tripOfParam('noe', morning)).toBe('toWork');
+    expect(tripOfParam(undefined, morning)).toBe('toWork');
   });
 });

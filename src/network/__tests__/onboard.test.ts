@@ -4,6 +4,7 @@ import { at, stop } from '@/engine/__fixtures__/calls';
 import type { PlannedTrip } from '@/engine/trips';
 import type { JourneyCall } from '@/entur/journey';
 import type { TripTypeId } from '@/model/types';
+import { TRIP_TYPES } from '@/model/places';
 import { planOnBoardInNetwork } from '@/network/onboard';
 import { indexTimetable } from '@/network/search';
 import type { TimetableTrip } from '@/network/timetable';
@@ -58,6 +59,7 @@ interface Look {
 const lookIn = (world: World) => ({ trips, journey, following, now = at('15:40'), memory = null }: Look) =>
   planOnBoardInNetwork({
     tripType: world.tripType,
+    ends: TRIP_TYPES[world.tripType],
     index: indexTimetable({ date: DAY, stops: world.stops.map((one) => one.id), trips }, world.stops, 300),
     target: world.target,
     journey,

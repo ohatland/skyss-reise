@@ -435,7 +435,7 @@ Forslag til rekkefølge, ikke godkjent:
 
 1. **Om bord på nettet** (fase 4 over). Bygget 29. november 2026, se statusen over. Måtte komme først: et trykk på et kort fra søket starter i dag om bord på de lagrede alternativene, som ikke kjenner bussene søket finner.
 2. **Forsiden, velgeren og kartet over på nettet.** Bygget 29. november 2026, se «Steg 2» under. Forhåndsvisningen er blitt forsiden.
-3. **Reise fra A til B.** En skjerm der brukeren velger to holdeplasser eller adresser. Nettet bygges for det paret (`buildNetwork` tar allerede to vilkårlige steder; ca. seks sekunder) og søkes i som ellers.
+3. **Reise fra A til B.** Skissert, godkjent og bygget 29. november 2026, se «Steg 3» under og [design/a-til-b.md](design/a-til-b.md): et tredje valg «Annen» på forsiden, med adresser og holdeplasser i begge ender. En skjerm der brukeren velger to holdeplasser eller adresser. Nettet bygges for det paret (`buildNetwork` tar allerede to vilkårlige steder; ca. seks sekunder) og søkes i som ellers.
 4. **Rydde bort dagens motor:** kartleggingen, alternativskjermene, «Bygg selv», de lagrede alternativene og motoren i `src/engine`.
 
 ### Steg 2: forsiden, velgeren og kartet på rutenettet (29. november 2026)
@@ -469,6 +469,37 @@ Kjente mangler:
 - Om bord viste tre nesten like kort for samme 400-avgang (to turer hos Entur med samme rutetid). Forsiden slår dem sammen; om bord gjør det bare for bussen brukeren sitter på.
 - Et bytte som første gang sees som tapt, vises ikke, se designnotatet.
 - `src/engine/` brukes fortsatt av nettmotoren for kortenes form, rangeringen og regelen for tapte bytter. Det må flyttes før steg 4 fjerner mappen.
+
+### Steg 3: reise fra A til B (29. november 2026)
+
+Bygget på grenen `reise-a-til-b`. Ikke committet. Reglene, målingene og valgene som er mine, står i [design/a-til-b.md](design/a-til-b.md).
+
+- `src/network/one-off.ts`: når nettet som finnes, kan brukes for en reise, og «Sist brukt». Ren logikk.
+- `src/network/trip.ts`: hvor en reise i nettet starter og slutter. `TripId` er reisetypene og `oneOff`; nettet for en engangsreise bærer stedene sine selv (`Network.ends`).
+- `buildNetwork` tar `ends` for en engangsreise og finner delene av en holdeplass (`resolveStop`).
+- `src/storage/one-off.ts`: lagres som `one-off-network:v1` og `recent-places:v1`. `network:v1` skrives aldri herfra.
+- `searchPlaces` i `src/entur/stops.ts` gir holdeplasser og adresser. `src/location/position.ts` leser posisjonen.
+- `src/hooks/use-one-off.ts` og `src/components/place-fields.tsx`: søket og feltene. Forsiden, velgeren, kartet og om bord tar reisen `oneOff`.
+
+Sett i nettleseren 29. november 2026 ca. 15:15–15:25, 375 px bred, mot Entur, på port 8082:
+
+- «Annen» fikk plass ved siden av «Til jobb» og «Fra jobb», med kartknappen og tannhjulet.
+- Torgallmenningen 8 til Åsane terminal: forslag mens det ble skrevet, «Finner linjene mellom stedene…», og kort med sanntid og «Vis flere».
+- Byttet om stedene: kort med en gang, uten ny bygging.
+- Et trykk på kortet for linje 4 startet om bord: «Du er på 4 mot Hesjaholtet», fremme Torgallmenningen 8. Et nytt søk underveis endret ikke turen.
+- «Gå om bord» og kartet (som liste i nettleseren) viste bussene for engangsreisen.
+- Omlasting: siste reise sto der. Bergen busstasjon ble funnet som tre stoppesteder. En reise uten vei, Entur nede og «Prøv igjen» ga meldingene sine.
+- `network:v1` og `alternatives:v4` på 8082 var uendret etter prøven. 8081 ble ikke rørt.
+- «Min posisjon» ble bare prøvd med en simulert posisjon i nettleseren: forhåndsvalgt, flyttet mer enn 500 m, uten tilgang, og tilgang uten svar.
+
+Ikke prøvd: telefon, ekte posisjon og spørsmålet om tilgang, kartet på telefon, tastaturet over feltene, rushtid, en reise fulgt om bord til den er fremme, og «Gå om bord» mens man venter på en holdeplass i en engangsreise.
+
+Kjente mangler:
+
+- Kortet øverst kan være et brukeren ikke rekker: fra Torgallmenningen 8 sto linje 4 fra Skutevikstorget øverst med 0:05 igjen og 18:46 gange. Det er samme mangel som i steg 2, men merkes mer fra en adresse i sentrum, der det er mange holdeplasser innen 2 km.
+- Om bord mot sentrum gir mange nesten like kort (113 bak «Vis flere» i prøven).
+- Stedsøket gir også holdeplasser i resten av Vestland som Skyss ikke kjører til. De gir «Fant ingen vei mellom stedene.»
+- Rydding i steg 4: det gamle navnet `fastestSeconds.toWork` betyr fra–til i nettet for en engangsreise.
 
 ### Åpne spørsmål til brukeren
 

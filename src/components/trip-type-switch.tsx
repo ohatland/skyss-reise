@@ -3,20 +3,32 @@ import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } fro
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { TRIP_TYPES } from '@/model/places';
-import type { TripTypeId } from '@/model/types';
+import type { TripId, TripTypeId } from '@/model/types';
 
-interface Props {
-  value: TripTypeId;
-  onChange: (next: TripTypeId) => void;
+interface Props<T extends TripId> {
+  value: T;
+  onChange: (next: T) => void;
   style?: StyleProp<ViewStyle>;
 }
 
+const COMMUTES = Object.keys(TRIP_TYPES) as TripTypeId[];
+const LABELS: Record<TripId, string> = { toWork: TRIP_TYPES.toWork.label, fromWork: TRIP_TYPES.fromWork.label, oneOff: 'Annen' };
+
 /** The switch between "Til jobb" and "Fra jobb" from the approved sketches. */
-export function TripTypeSwitch({ value, onChange, style }: Props) {
+export function TripTypeSwitch(props: Props<TripTypeId>) {
+  return <Switch ids={COMMUTES} {...props} />;
+}
+
+/** The same with "Annen" for the one-off trip, on the front page. See docs/design/a-til-b.md. */
+export function TripSwitch(props: Props<TripId>) {
+  return <Switch<TripId> ids={[...COMMUTES, 'oneOff']} {...props} />;
+}
+
+function Switch<T extends TripId>({ ids, value, onChange, style }: Props<T> & { ids: T[] }) {
   const theme = useTheme();
   return (
     <View style={[styles.segment, { backgroundColor: theme.cardHighlight }, style]}>
-      {(Object.keys(TRIP_TYPES) as TripTypeId[]).map((id) => {
+      {ids.map((id) => {
         const active = id === value;
         return (
           <Pressable
@@ -29,11 +41,12 @@ export function TripTypeSwitch({ value, onChange, style }: Props) {
               active && { backgroundColor: theme.background, borderColor: theme.border, borderWidth: 1 },
             ]}>
             <Text
+              numberOfLines={1}
               style={[
                 styles.text,
                 active ? { color: theme.text, fontWeight: '500' } : { color: theme.textSecondary },
               ]}>
-              {TRIP_TYPES[id].label}
+              {LABELS[id]}
             </Text>
           </Pressable>
         );

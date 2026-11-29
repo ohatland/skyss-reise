@@ -15,6 +15,9 @@ export const HOME: Place = {
   stopPlaceId: STOPS.krokasskiftet,
 };
 
+/** Where the traveller is, as an end of a one-off trip. The coordinates are read from the phone when it is searched for. */
+export const HERE: Place = { id: 'here', name: 'Min posisjon' };
+
 export const TRIP_TYPES: Record<TripTypeId, TripType> = {
   toWork: {
     id: 'toWork',

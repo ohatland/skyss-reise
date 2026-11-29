@@ -3,7 +3,7 @@ import { PLAN_MIN_MARGIN_SECONDS } from '@/core/transfer';
 import { BOARDING_AHEAD_SECONDS, type BoardingChoice, type BoardingStop } from '@/engine/boarding';
 import { transferKey, transfersOf, transfersThatMayBeCaught, type TransferMemory } from '@/engine/transfers';
 import { beats, cardsBestFirst, hideBeaten, holdsWithMargin, rankTrips, type RideRow, type TripCard } from '@/engine/trips';
-import type { TripTypeId } from '@/model/types';
+import type { TripEnds } from '@/model/types';
 import { toTripCard } from '@/network/cards';
 import { boardingPoints, earliestWith, momentAt, rideOf, secondsInto, type BoardingPoint, type FoundRide, type NextBusCard, type SearchIndex } from '@/network/search';
 import type { Access } from '@/network/types';
@@ -43,7 +43,8 @@ export interface FrontMemory extends TransferMemory {
 }
 
 export interface FrontPageInput {
-  tripType: TripTypeId;
+  /** The places the trip is between, for the labels of the cards. */
+  ends: TripEnds;
   /** The timetable laid out for searching, with Entur's forecast for the vehicles looked up so far. */
   index: SearchIndex;
   /** The stops the trip can start and end at, with the walk between each and the address. */
@@ -96,7 +97,7 @@ const ms = (time: string) => new Date(time).getTime();
  *   of its own, for a traveller who is on it.
  */
 export function planFrontPage(input: FrontPageInput): FrontPage {
-  const { tripType, index, now } = input;
+  const { ends: places, index, now } = input;
   const { date, trips } = index.timetable;
   const nowSeconds = secondsInto(date, now);
   const stopIndex = new Map(index.timetable.stops.map((id, i) => [id, i]));
@@ -156,7 +157,7 @@ export function planFrontPage(input: FrontPageInput): FrontPage {
   };
 
   const toCard = (way: Way, arrivalIfMissed: number | null = null): TripCard => {
-    const card = toTripCard(way, tripType, date, nowSeconds);
+    const card = toTripCard(way, places, date, nowSeconds);
     if (arrivalIfMissed === null) return card;
     return {
       ...card,

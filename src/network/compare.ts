@@ -3,21 +3,13 @@ import { formatClock } from '@/core/time';
 import { formatMargin } from '@/core/transfer';
 import { planTrips, type PlanDeps } from '@/engine/plan';
 import { holdsWithMargin } from '@/engine/trips';
-import { HOME, WORK } from '@/model/places';
 import type { TripTypeId } from '@/model/types';
-import { accessOf } from '@/network/build';
 import { momentAt, nextBusCards, secondsInto, worthShowing, type SearchIndex } from '@/network/search';
-import type { Access, Network } from '@/network/types';
+import { accessFor } from '@/network/trip';
+import type { Network } from '@/network/types';
 
 /** How far ahead the new engine looks for a vehicle to board, as the picker does. */
 export const CARDS_AHEAD_SECONDS = 60 * 60;
-
-/** The stops a trip of the type starts and ends at in the network, with the walks. */
-export function accessFor(network: Network, tripType: TripTypeId): { origin: Access; target: Access } {
-  const atHome = accessOf(HOME, network.stops, network.limits.addressWalkMetres);
-  const atWork = accessOf(WORK, network.stops, network.limits.addressWalkMetres);
-  return tripType === 'toWork' ? { origin: atHome, target: atWork } : { origin: atWork, target: atHome };
-}
 
 /** What one engine offers at one moment: how many cards, and the one that is there first. */
 export interface Offer {

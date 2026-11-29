@@ -3,38 +3,43 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { REFRESH_INTERVAL_MS } from '@/config';
 import { useActive } from '@/hooks/use-active';
 import { log } from '@/logging/logger';
-import type { TripTypeId } from '@/model/types';
+import type { TripId } from '@/model/types';
 import type { FrontMemory } from '@/network/front';
 import { planInNetwork, type NetworkPlan } from '@/network/plan';
-import { loadNetwork } from '@/storage/network';
+import { tripKey } from '@/network/trip';
+import type { Network } from '@/network/types';
+import { loadNetworkFor } from '@/storage/one-off';
 
-/** What is known for one trip type. */
+/** What is known for one trip. */
 interface Known {
   /** The latest plan that arrived. Kept while a new one is fetched, and when fetching fails. */
   plan: NetworkPlan | null;
+  /** The network the plan was found in. */
+  network: Network | null;
   /** True when no route network is built, so there is nothing to search in. */
   noNetwork: boolean;
   /** Set when the latest fetch failed. */
   failed: boolean;
 }
 
-const NOTHING: Known = { plan: null, noNetwork: false, failed: false };
+const NOTHING: Known = { plan: null, network: null, noNetwork: false, failed: false };
 
 export interface NetworkPlanState extends Known {
-  /** True until the first answer, or failure, for this trip type has arrived. */
+  /** True until the first answer, or failure, for this trip has arrived. */
   loading: boolean;
   refresh: () => void;
 }
 
-const latest: Partial<Record<TripTypeId, NetworkPlan>> = {};
+const latest: Partial<Record<TripId, { key: string; plan: NetworkPlan }>> = {};
 
-/** The plan a screen showed last for the trip type, for another screen that builds on its cards, such as the map. */
-export function latestNetworkPlan(tripType: TripTypeId): NetworkPlan | null {
-  return latest[tripType] ?? null;
+/** The plan a screen showed last for the trip in the network, for another screen that builds on its cards, such as the map. */
+export function latestNetworkPlan(tripType: TripId, network: Network): NetworkPlan | null {
+  const found = latest[tripType];
+  return found?.key === tripKey(tripType, network) ? found.plan : null;
 }
 
 /**
- * The front page from the search in the route network for a trip type,
+ * The front page from the search in the route network for a trip,
  * fetched when the screen comes into view and every REFRESH_INTERVAL_MS while
  * it stays in view with the app in the foreground. The plan already shown
  * stays until a new one has arrived, so nothing blinks while fetching, and
@@ -44,17 +49,22 @@ export function latestNetworkPlan(tripType: TripTypeId): NetworkPlan | null {
  * What each plan leaves to remember is passed on to the next plan of the same
  * trip type, so that a card whose change was given up does not come and go.
  *
+ * Of the one-off trip, the network is the last one searched for. `network`
+ * tells which that is, so that nothing is carried over when it changes.
+ *
  * With `boarding`, the forecast is looked up for every bus that can be
  * boarded, for the picker. With `enabled` false nothing is fetched.
  */
-export function useNetworkPlan(tripType: TripTypeId, options: { boarding?: boolean; enabled?: boolean } = {}): NetworkPlanState {
+export function useNetworkPlan(tripType: TripId, options: { boarding?: boolean; enabled?: boolean; network?: Network | null } = {}): NetworkPlanState {
   const active = useActive();
   const boarding = options.boarding === true;
   const enabled = options.enabled !== false;
-  const [known, setKnown] = useState<Partial<Record<TripTypeId, Known>>>({});
-  const [settled, setSettled] = useState<Partial<Record<TripTypeId, boolean>>>({});
+  const given = options.network ?? null;
+  const key = tripKey(tripType, given);
+  const [known, setKnown] = useState<Partial<Record<string, Known>>>({});
+  const [settled, setSettled] = useState<Partial<Record<string, boolean>>>({});
   const controller = useRef<AbortController | null>(null);
-  const memory = useRef<Partial<Record<TripTypeId, FrontMemory>>>({});
+  const memory = useRef<Partial<Record<string, FrontMemory>>>({});
 
   const refresh = useCallback(() => {
     controller.current?.abort();
@@ -63,27 +73,27 @@ export function useNetworkPlan(tripType: TripTypeId, options: { boarding?: boole
 
     const update = (next: Partial<Known>) => {
       if (current.signal.aborted) return;
-      setKnown((all) => ({ ...all, [tripType]: { ...NOTHING, ...all[tripType], ...next } }));
-      setSettled((all) => (all[tripType] ? all : { ...all, [tripType]: true }));
+      setKnown((all) => ({ ...all, [key]: { ...NOTHING, ...all[key], ...next } }));
+      setSettled((all) => (all[key] ? all : { ...all, [key]: true }));
     };
 
     (async () => {
-      const network = await loadNetwork();
+      const network = given ?? (await loadNetworkFor(tripType));
       if (!network) {
-        update({ plan: null, noNetwork: true, failed: false });
+        update({ plan: null, network: null, noNetwork: true, failed: false });
         return;
       }
-      const plan = await planInNetwork(network, tripType, new Date(), { entur: { signal: current.signal }, memory: memory.current[tripType], boarding });
+      const plan = await planInNetwork(network, tripType, new Date(), { entur: { signal: current.signal }, memory: memory.current[key], boarding });
       if (current.signal.aborted) return;
-      memory.current[tripType] = plan.memory;
-      latest[tripType] = plan;
-      update({ plan, noNetwork: false, failed: false });
+      memory.current[key] = plan.memory;
+      latest[tripType] = { key: tripKey(tripType, network), plan };
+      update({ plan, network, noNetwork: false, failed: false });
     })().catch((error: unknown) => {
       if (current.signal.aborted) return;
       log.error(error, { where: 'useNetworkPlan', tripType });
       update({ failed: true });
     });
-  }, [tripType, boarding]);
+  }, [tripType, key, given, boarding]);
 
   useEffect(() => {
     if (!active || !enabled) return;
@@ -95,6 +105,6 @@ export function useNetworkPlan(tripType: TripTypeId, options: { boarding?: boole
     };
   }, [active, enabled, refresh]);
 
-  const current = known[tripType] ?? NOTHING;
-  return { ...current, loading: !settled[tripType], refresh };
+  const current = known[key] ?? NOTHING;
+  return { ...current, loading: !settled[key], refresh };
 }

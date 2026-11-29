@@ -5,7 +5,7 @@ import { log } from '@/logging/logger';
 import { sortLines } from '@/mapping/pattern';
 import { TICKET_AUTHORITIES } from '@/mapping/query';
 import { HOME, WORK } from '@/model/places';
-import type { Place } from '@/model/types';
+import type { Place, TripEnds } from '@/model/types';
 import { delimitLines } from '@/network/delimit';
 import { fetchLineNetwork, fetchPassings, fetchSampleJourneys, type LinePattern, type Passing } from '@/network/entur';
 import { metresBetween, walkSeconds, type Point } from '@/network/geometry';
@@ -53,6 +53,7 @@ export function pointOf(place: Place, stops: Map<string, Point>): Point | null {
 
 /** The stops a trip can start or end at for a place: the stop itself, or every stop within walking distance of the address. */
 export function accessOf(place: Place, stops: NetworkStop[], addressWalkMetres: number): Access {
+  if (place.stopPlaceIds?.length) return Object.fromEntries(place.stopPlaceIds.map((id) => [id, 0]));
   if (place.stopPlaceId) return { [place.stopPlaceId]: 0 };
   if (!place.coordinates) return {};
   const access: Access = {};
@@ -101,6 +102,27 @@ export interface BuildDeps {
   onProgress?: (progress: BuildProgress) => void;
   /** The two addresses. Home and work unless given. */
   places?: { home: Place; work: Place };
+  /** The two places of a one-off trip, in place of home and work. Their stops are found by name. */
+  ends?: TripEnds;
+}
+
+/** How far from where Entur places a stop the other stop places with its name may be and still be that stop. */
+const SAME_STOP_METRES = 500;
+
+/**
+ * A stop the traveller has picked, with every stop place that is that stop:
+ * itself, and those near it with the same name. Entur's search gives a
+ * terminal as one stop place that no line calls at, and the lines call at its
+ * parts. A stop none of the lines call at is taken as an address, so that the
+ * trip starts or ends at the stops around it. An address is given back as it is.
+ */
+export async function resolveStop(place: Place, points: Map<string, Point>, options: EnturQueryOptions = {}): Promise<Place> {
+  const { stopPlaceId, coordinates, ...rest } = place;
+  if (!stopPlaceId || !coordinates) return place;
+  const near = [...points].filter(([id, point]) => id !== stopPlaceId && metresBetween(point, coordinates) <= SAME_STOP_METRES).map(([id]) => id);
+  const named = (await fetchStopLocations(near, options)).filter((stop) => stop.name === place.name).map((stop) => stop.id);
+  const ids = [...(points.has(stopPlaceId) ? [stopPlaceId] : []), ...named];
+  return ids.length ? { ...rest, coordinates, stopPlaceId, stopPlaceIds: ids } : { ...rest, coordinates };
 }
 
 /**
@@ -115,11 +137,16 @@ export async function buildNetwork(deps: BuildDeps = {}): Promise<Network> {
   const limits = deps.limits ?? DEFAULT_LIMITS;
   const now = deps.now ?? new Date();
   const date = nextWeekday(now);
-  const { home, work } = deps.places ?? { home: HOME, work: WORK };
   const progress = (step: BuildProgress['step']) => deps.onProgress?.({ step });
 
   progress('lines');
   const every = await fetchLineNetwork(TICKET_AUTHORITIES, deps.entur);
+
+  const ends = deps.ends && {
+    from: await resolveStop(deps.ends.from, every.points, deps.entur),
+    to: await resolveStop(deps.ends.to, every.points, deps.entur),
+  };
+  const { home, work } = ends ? { home: ends.from, work: ends.to } : (deps.places ?? { home: HOME, work: WORK });
 
   // The area is drawn around the two places.
   const points = [home, work].flatMap((place) => pointOf(place, every.points) ?? []);
@@ -167,8 +194,11 @@ export async function buildNetwork(deps: BuildDeps = {}): Promise<Network> {
     stops: located(kept.flatMap((pattern) => pattern.stops)).map((stop) => ({ ...stop, name: named.get(stop.id) ?? stop.id })),
     fastestSeconds: { toWork: toWork.fastestSeconds, fromWork: fromWork.fastestSeconds },
     limits,
+    ...(ends ? { ends } : {}),
   };
 
+  // Of a one-off trip only that it was searched for, and the time it took, is logged: see the one-off hook.
+  if (ends) return network;
   log.event('network_built', {
     lines: network.lines.length,
     patterns: network.patterns.length,

@@ -2,12 +2,12 @@ import { osloIso } from '@/core/oslo-time';
 import type { EnturQueryOptions } from '@/entur/client';
 import { fetchJourneyCalls } from '@/entur/journey';
 import { log } from '@/logging/logger';
-import type { TripTypeId } from '@/model/types';
-import { accessFor } from '@/network/compare';
+import type { TripId } from '@/model/types';
 import { planOnBoardInNetwork, type NetworkOnBoard } from '@/network/onboard';
 import { timetableFor } from '@/network/plan';
 import { fetchExpected, withRealtime, type Expected } from '@/network/realtime';
 import { indexTimetable } from '@/network/search';
+import { accessFor, endsOf } from '@/network/trip';
 import type { Network } from '@/network/types';
 import { reportingTwin, type OnBoardPlan, type PlanMemory } from '@/onboard/follow';
 import type { Following } from '@/onboard/vehicle';
@@ -28,7 +28,7 @@ const ROUNDS = 2;
  */
 export async function followInNetwork(
   network: Network,
-  tripType: TripTypeId,
+  tripType: TripId,
   following: Following,
   now: Date = new Date(),
   deps: { entur?: EnturQueryOptions; memory?: PlanMemory | null } = {},
@@ -56,7 +56,7 @@ export async function followInNetwork(
   for (let round = 0; round <= ROUNDS; round++) {
     const searching = Date.now();
     const index = indexTimetable(expected.size ? withRealtime(base, expected) : base, network.stops, network.limits.transferWalkMetres);
-    found = planOnBoardInNetwork({ tripType, index, target, journey, following, now, memory: deps.memory ?? null });
+    found = planOnBoardInNetwork({ tripType, ends: endsOf(network, tripType), index, target, journey, following, now, memory: deps.memory ?? null });
     searchMs += Date.now() - searching;
     if (round === ROUNDS) break;
 
@@ -73,7 +73,8 @@ export async function followInNetwork(
   log.event('vehicle_followed', {
     engine: 'network',
     tripType,
-    line: plan.vehicle?.line,
+    // Where a one-off trip goes is not logged, and the line would tell.
+    line: tripType === 'oneOff' ? undefined : plan.vehicle?.line,
     found: plan.vehicle !== null,
     twin: twin !== null,
     live: plan.vehicle?.live,

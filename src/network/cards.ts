@@ -2,8 +2,7 @@ import { departureMarking } from '@/core/departure-marking';
 import { marginStatus } from '@/core/transfer';
 import { keepsTimetable } from '@/engine/rides';
 import type { RideRow, TripCard, TripRow } from '@/engine/trips';
-import { TRIP_TYPES } from '@/model/places';
-import { placeRef, type TripTypeId } from '@/model/types';
+import { placeRef, type TripEnds } from '@/model/types';
 import { momentAt, type FoundRide, type NextBusCard } from '@/network/search';
 import type { NetworkStop } from '@/network/types';
 
@@ -14,10 +13,9 @@ import type { NetworkStop } from '@/network/types';
  * there for a vehicle whose forecast has been looked up. Entur's walking times
  * at a change are not known to the network, and are left out.
  */
-export function toTripCard(card: NextBusCard, tripType: TripTypeId, date: string, nowSeconds = -Infinity): TripCard {
+export function toTripCard(card: NextBusCard, ends: TripEnds, date: string, nowSeconds = -Infinity): TripCard {
   const at = (seconds: number) => momentAt(date, seconds);
-  const type = TRIP_TYPES[tripType];
-  const [from, to] = [placeRef(type.from), placeRef(type.to)];
+  const [from, to] = [placeRef(ends.from), placeRef(ends.to)];
   const stopRef = (stop: { id: string; name: string }) => ({ id: stop.id, name: stop.name });
 
   const rideRow = (ride: FoundRide): RideRow => {

@@ -5,10 +5,10 @@ import { fetchVehiclePositions, type StopLocation, type VehiclePosition } from '
 import { useActive } from '@/hooks/use-active';
 import { latestNetworkPlan } from '@/hooks/use-network-plan';
 import { log } from '@/logging/logger';
-import type { TripTypeId } from '@/model/types';
+import type { TripId } from '@/model/types';
 import { linesAndStopsOf } from '@/network/cards';
 import { planInNetwork } from '@/network/plan';
-import { loadNetwork } from '@/storage/network';
+import { loadNetworkFor } from '@/storage/one-off';
 
 /** The cards of the front page are searched for anew when those at hand are older than this. */
 export const MAP_PLAN_MAX_AGE_MS = 2 * 60_000;
@@ -30,15 +30,15 @@ export interface VehicleMapState {
 }
 
 /**
- * The lines and stops of the cards on the front page for the trip type: those
+ * The lines and stops of the cards on the front page for the trip: those
  * shown, those behind "show more", and those of vehicles that have just left.
  * The cards the front page showed last are used while they are fresh;
  * otherwise the search is run. Null when no route network is built.
  */
-export async function linesAndStops(tripType: TripTypeId, signal?: AbortSignal, now: Date = new Date()): Promise<{ lines: string[]; stops: StopLocation[] } | null> {
-  const network = await loadNetwork();
+export async function linesAndStops(tripType: TripId, signal?: AbortSignal, now: Date = new Date()): Promise<{ lines: string[]; stops: StopLocation[] } | null> {
+  const network = await loadNetworkFor(tripType);
   if (!network) return null;
-  const known = latestNetworkPlan(tripType);
+  const known = latestNetworkPlan(tripType, network);
   const plan = known && now.getTime() - new Date(known.at).getTime() <= MAP_PLAN_MAX_AGE_MS ? known : await planInNetwork(network, tripType, now, { entur: { signal } });
   return linesAndStopsOf([...plan.trips, ...plan.left, ...plan.hidden], network.stops);
 }
@@ -48,7 +48,7 @@ export async function linesAndStops(tripType: TripTypeId, signal?: AbortSignal, 
  * the screen comes into view and every MAP_REFRESH_INTERVAL_MS while it stays
  * in view with the app in the foreground.
  */
-export function useVehicleMap(tripType: TripTypeId): VehicleMapState {
+export function useVehicleMap(tripType: TripId): VehicleMapState {
   const active = useActive();
   const [state, setState] = useState<Omit<VehicleMapState, 'refresh'>>({ vehicles: null, stops: [], noNetwork: false, noLines: false, failed: false, at: null });
   const looking = useRef<AbortController | null>(null);

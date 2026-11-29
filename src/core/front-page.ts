@@ -2,7 +2,8 @@ import { osloOffsetMinutes } from '@/core/oslo-time';
 import { formatClock } from '@/core/time';
 import { formatMargin, marginStatus, type MarginStatus } from '@/core/transfer';
 import type { PlannedTrip, RideRow, Transfer, TripRow, WalkRow } from '@/engine/trips';
-import type { StopRef, TripTypeId } from '@/model/types';
+import { HERE, WORK } from '@/model/places';
+import { placeRef, type StopRef, type TripId, type TripTypeId } from '@/model/types';
 
 /**
  * How long a trip stays on the front page after its first vehicle has left.
@@ -23,9 +24,17 @@ export function defaultTripType(now: Date): TripTypeId {
   return osloHour < TO_WORK_BEFORE_HOUR ? 'toWork' : 'fromWork';
 }
 
-/** "jobb" for the traveller's own places, the stop's name otherwise. */
+/** What the front page was asked to show: the trip of a route parameter, or that of the time of day when it names none. */
+export function tripOfParam(param: string | undefined, now: Date): TripId {
+  return param === 'toWork' || param === 'fromWork' || param === 'oneOff' ? param : defaultTripType(now);
+}
+
+/** The names that are common nouns, and are written with a small letter within a text: "Gå fra jobb", "Gå fra min posisjon". */
+const COMMON_NOUNS = new Set([WORK, HERE].map((place) => placeRef(place).id));
+
+/** "jobb" for the traveller's work, the name of the stop or address otherwise. */
 export function placeName(ref: StopRef): string {
-  return ref.id.startsWith('place:') ? ref.name.toLowerCase() : ref.name;
+  return COMMON_NOUNS.has(ref.id) ? ref.name.toLowerCase() : ref.name;
 }
 
 /** The first vehicle of a trip. Every planned trip has one. */

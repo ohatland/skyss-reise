@@ -5,6 +5,7 @@ import type { BoardingStop } from '@/engine/boarding';
 import { useActive } from '@/hooks/use-active';
 import { log } from '@/logging/logger';
 import { fetchBoardingInNetwork } from '@/network/boarding';
+import type { Network } from '@/network/types';
 import { loadNetwork } from '@/storage/network';
 
 export interface NetworkBoarding {
@@ -21,13 +22,15 @@ export interface NetworkBoarding {
  * network: fetched when the screen comes into view and every
  * REFRESH_INTERVAL_MS while it stays there. Nothing is fetched without a stop.
  */
-export function useNetworkBoarding(waiting: { stopId: string; date: string } | null): NetworkBoarding {
+export function useNetworkBoarding(waiting: { stopId: string; date: string; network?: Network } | null): NetworkBoarding {
   const active = useActive();
   const [found, setFound] = useState<{ stops: BoardingStop[]; at: string } | null>(null);
   const [failed, setFailed] = useState(false);
   const looking = useRef<AbortController | null>(null);
   const stopId = waiting?.stopId ?? null;
   const date = waiting?.date ?? null;
+  // That of a one-off trip under way. Otherwise the saved one.
+  const own = waiting?.network ?? null;
 
   const look = useCallback(() => {
     if (!stopId || !date) return;
@@ -35,7 +38,7 @@ export function useNetworkBoarding(waiting: { stopId: string; date: string } | n
     const current = new AbortController();
     looking.current = current;
     (async () => {
-      const network = await loadNetwork();
+      const network = own ?? (await loadNetwork());
       if (!network) throw new Error('No route network is built');
       const now = new Date();
       const stops = await fetchBoardingInNetwork(network, stopId, date, now, { signal: current.signal });
@@ -47,7 +50,7 @@ export function useNetworkBoarding(waiting: { stopId: string; date: string } | n
       log.error(error, { where: 'fetchBoardingInNetwork' });
       setFailed(true);
     });
-  }, [stopId, date]);
+  }, [stopId, date, own]);
 
   useEffect(() => {
     if (!active) return;

@@ -6,13 +6,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/screen-header';
 import { FontSize, Radius, Spacing } from '@/constants/theme';
 import { boardingOfChoice, choiceDestination, choiceTimes, describeChoice, nextVehicleOfChoice, PASSED_WORD } from '@/core/boarding';
-import { defaultTripType } from '@/core/front-page';
+import { tripOfParam } from '@/core/front-page';
 import { formatClock } from '@/core/time';
 import type { BoardingChoice } from '@/engine/boarding';
 import { useNetworkBoarding } from '@/hooks/use-network-boarding';
 import { useNetworkPlan } from '@/hooks/use-network-plan';
 import { useTheme } from '@/hooks/use-theme';
-import type { TripTypeId } from '@/model/types';
 import { onBoardStore } from '@/onboard/store';
 
 /**
@@ -26,13 +25,13 @@ import { onBoardStore } from '@/onboard/store';
 export default function BoardingPickerScreen() {
   const theme = useTheme();
   // With `stop`, the traveller waits at that stop in a trip that is going, and picks the vehicle they change to.
-  const params = useLocalSearchParams<{ tripType?: TripTypeId; stop?: string }>();
-  const tripType: TripTypeId = params.tripType === 'toWork' || params.tripType === 'fromWork' ? params.tripType : defaultTripType(new Date());
+  const params = useLocalSearchParams<{ tripType?: string; stop?: string }>();
+  const tripType = tripOfParam(params.tripType, new Date());
   const waitingAt = typeof params.stop === 'string' && params.stop ? params.stop : null;
   // Waiting at a stop, the vehicles are those that leave it or a stop within a walk of it.
   const [going] = useState(() => onBoardStore.get()?.session ?? null);
   const waiting = waitingAt !== null && going?.following.gotOffAt ? going.following : null;
-  const atStop = useNetworkBoarding(waiting ? { stopId: waiting.gotOffAt!, date: waiting.date } : null);
+  const atStop = useNetworkBoarding(waiting ? { stopId: waiting.gotOffAt!, date: waiting.date, network: going?.network } : null);
   // Before a trip, they are the vehicles of the cards on the front page, each at the stop where its card boards it.
   const front = useNetworkPlan(tripType, { boarding: true, enabled: waiting === null });
   const plan = waiting ? (atStop.stops ? { at: atStop.at! } : null) : front.plan;
@@ -41,7 +40,7 @@ export default function BoardingPickerScreen() {
 
   const board = (choice: BoardingChoice) => {
     // Waiting in a trip that is going, the trip goes on with the vehicle picked. Otherwise a new trip starts.
-    if (!waitingAt || !onBoardStore.board(nextVehicleOfChoice(choice))) onBoardStore.start(tripType, boardingOfChoice(choice), new Date(), 'network');
+    if (!waitingAt || !onBoardStore.board(nextVehicleOfChoice(choice))) onBoardStore.start(tripType, boardingOfChoice(choice), new Date(), 'network', tripType === 'oneOff' ? (front.network ?? going?.network) : undefined);
     // The picker is left behind, so that back from on board leads to the front page.
     router.replace('/om-bord');
   };
