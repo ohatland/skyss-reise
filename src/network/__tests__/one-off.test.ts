@@ -1,4 +1,4 @@
-import { HERE, TRIP_TYPES } from '@/model/places';
+import { COMMUTE, HERE } from '@/model/places';
 import type { Place } from '@/model/types';
 import { DEFAULT_LIMITS } from '@/network/build';
 import { adoptNetwork, leadsThrough, MOVED_METRES, NETWORK_MAX_AGE_MS, RECENT_PLACES, samePlace, tripLine, withRecent } from '@/network/one-off';
@@ -82,7 +82,7 @@ describe('the trip in the network', () => {
   });
 
   it('leaves the commutes as they were', () => {
-    expect(endsOf(network(square, found), 'toWork')).toBe(TRIP_TYPES.toWork);
+    expect(endsOf({}, 'toWork')).toEqual({ from: COMMUTE.from, to: COMMUTE.to });
     expect(() => endsOf({}, 'oneOff')).toThrow();
   });
 

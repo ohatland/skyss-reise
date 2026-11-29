@@ -1,14 +1,19 @@
-import { HERE, TRIP_TYPES } from '@/model/places';
+import { COMMUTE, HERE, isBack } from '@/model/places';
 import type { TripEnds, TripId } from '@/model/types';
 import { accessOf } from '@/network/build';
 import { metresBetween, walkSeconds, type Point } from '@/network/geometry';
 import type { Access, Network } from '@/network/types';
 
-/** Where a trip in the network starts and ends. Throws for a one-off trip in a network that was built for none. */
+/**
+ * Where a trip in the network starts and ends: the places the network is
+ * built between, turned round for the way back. A network from before trips
+ * could be saved is between the two places in the code. Throws for a one-off
+ * trip in a network that was built for none.
+ */
 export function endsOf(network: Pick<Network, 'ends'>, trip: TripId): TripEnds {
-  if (trip !== 'oneOff') return TRIP_TYPES[trip];
-  if (!network.ends) throw new Error('The network has no one-off trip');
-  return network.ends;
+  if (trip === 'oneOff' && !network.ends) throw new Error('The network has no one-off trip');
+  const { from, to } = network.ends ?? COMMUTE;
+  return isBack(trip) ? { from: to, to: from } : { from, to };
 }
 
 /** The stops a trip starts and ends at in the network, with the walks. */
@@ -61,7 +66,11 @@ export function startOf(network: Pick<Network, 'ends' | 'stops' | 'limits'>, tri
   return { origin: walks, target, ends: { from: HERE, to: ends.to }, fromPosition: true };
 }
 
-/** Tells one trip from another: two one-off trips are not the same trip, and nothing is carried over between them. */
+/**
+ * Tells one trip from another: two trips between different places are not the
+ * same trip, nor are two in networks built at different times, and nothing is
+ * carried over between them.
+ */
 export function tripKey(trip: TripId, network: Pick<Network, 'ends' | 'builtAt'> | null): string {
-  return trip === 'oneOff' && network?.ends ? `${trip}|${network.ends.from.id}|${network.ends.to.id}|${network.builtAt}` : trip;
+  return network?.ends ? `${trip}|${network.ends.from.id}|${network.ends.to.id}|${network.builtAt}` : trip;
 }

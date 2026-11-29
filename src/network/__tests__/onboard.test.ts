@@ -3,8 +3,7 @@ import { formatMargin } from '@/core/transfer';
 import { at, stop } from '@/entur/__fixtures__/calls';
 import type { PlannedTrip } from '@/core/trips';
 import type { JourneyCall } from '@/entur/journey';
-import type { TripTypeId } from '@/model/types';
-import { TRIP_TYPES } from '@/model/places';
+import { endsOf } from '@/network/trip';
 import { planOnBoardInNetwork } from '@/network/onboard';
 import { indexTimetable } from '@/network/search';
 import type { TimetableTrip } from '@/network/timetable';
@@ -34,7 +33,7 @@ const sec = (clock: string) => {
 
 interface World {
   stops: NetworkStop[];
-  tripType: TripTypeId;
+  tripType: 'toWork' | 'fromWork';
   target: Access;
 }
 
@@ -59,7 +58,7 @@ interface Look {
 const lookIn = (world: World) => ({ trips, journey, following, now = at('15:40'), memory = null }: Look) =>
   planOnBoardInNetwork({
     tripType: world.tripType,
-    ends: TRIP_TYPES[world.tripType],
+    ends: endsOf({}, world.tripType),
     index: indexTimetable({ date: DAY, stops: world.stops.map((one) => one.id), trips }, world.stops, 300),
     target: world.target,
     journey,

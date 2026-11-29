@@ -1,5 +1,6 @@
 import type { PlannedTrip, TripCard } from '@/core/trips';
 import { log, type LogProperties, type LogValue } from '@/logging/logger';
+import { isPrivate } from '@/model/places';
 import type { StopRef, TripId } from '@/model/types';
 import type { OnBoardState } from '@/onboard/store';
 
@@ -33,14 +34,15 @@ const HERE_ID = 'place:here';
  * the walk from it and when to set out are left out: with the stop, they would
  * tell how far from it the traveller is.
  *
- * Of a one-off trip, only the transfer times are sent: the traveller chose on
- * 29 November 2026 that such a mark tells that it was made, its text, and the
- * margins. A line and a time of day together can be looked up in the
+ * Of a one-off trip, and of a saved trip between places of the traveller's
+ * own, only the transfer times are sent: the traveller chose on 29 November
+ * 2026 that a mark from a one-off trip tells that it was made, its text, and
+ * the margins. A line and a time of day together can be looked up in the
  * timetable, and tell which stop it was.
  */
 export function cardSnapshot(card: PlannedTrip | TripCard, best: boolean, tripType?: TripId): LogValue {
   const trip = card;
-  if (tripType === 'oneOff') {
+  if (tripType && isPrivate(tripType)) {
     return {
       best,
       margins: trip.rows.flatMap((row) => (row.kind === 'ride' && row.transfer ? [{ seconds: row.transfer.marginSeconds, status: row.transfer.status }] : [])),
@@ -91,14 +93,14 @@ export interface FrontPageView {
   showHidden: boolean;
 }
 
-/** What the front page shows at this moment. Of a one-off trip: that it is one, and the transfer times of its cards. */
+/** What the front page shows at this moment. Of a trip between the traveller's own places: which way it goes, and the transfer times of its cards. */
 export function frontPageSnapshot(view: FrontPageView): LogProperties {
   const shown = view.plan?.trips ?? [];
   const hidden = view.plan?.hidden ?? [];
   const cardList = [...shown, ...(view.plan?.left ?? []), ...(view.showHidden ? hidden : [])].map((card, index) =>
     cardSnapshot(card, index === 0 && shown.length > 0, view.tripType),
   );
-  if (view.tripType === 'oneOff') return { screen: 'before_departure' satisfies MarkScreen, tripType: view.tripType, engine: 'network', cardList };
+  if (isPrivate(view.tripType)) return { screen: 'before_departure' satisfies MarkScreen, tripType: view.tripType, engine: 'network', cardList };
   return {
     screen: 'before_departure' satisfies MarkScreen,
     tripType: view.tripType,
@@ -114,14 +116,14 @@ export function frontPageSnapshot(view: FrontPageView): LogProperties {
   };
 }
 
-/** What the on-board screen shows at this moment. Of a one-off trip: that it is one, and the transfer times of its cards. */
+/** What the on-board screen shows at this moment. Of a trip between the traveller's own places: which way it goes, and the transfer times of its cards. */
 export function onBoardSnapshot(state: OnBoardState, showHidden: boolean): LogProperties {
   const { session, plan, question } = state;
   const vehicle = plan?.vehicle ?? null;
   const cards = plan ? [...plan.trips, ...(showHidden ? plan.hidden : [])] : [];
   const cardList = cards.map((card) => cardSnapshot(card, card === plan?.activePlan, session.tripType));
-  // Where a one-off trip goes is not logged, and neither is what could tell: the line, the journey, the times.
-  if (session.tripType === 'oneOff') return { screen: 'on_board' satisfies MarkScreen, tripType: session.tripType, cardList };
+  // Where a trip between the traveller's own places goes is not logged, and neither is what could tell: the line, the journey, the times.
+  if (isPrivate(session.tripType)) return { screen: 'on_board' satisfies MarkScreen, tripType: session.tripType, cardList };
   return {
     screen: 'on_board' satisfies MarkScreen,
     tripType: session.tripType,

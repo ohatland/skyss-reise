@@ -131,6 +131,26 @@ describe('a one-off trip', () => {
   });
 });
 
+describe('a saved trip between places of the traveller\'s own', () => {
+  const question = { kind: 'gotOff' as const, stop: { id: 'NSR:StopPlace:1', name: 'Dolvik' }, platform: null };
+
+  it.each(['out', 'back'] as const)('is marked as a one-off trip is, with which way it goes: %s', (tripType) => {
+    const snapshots = [
+      frontPageSnapshot({ tripType, plan, noRoutes: false, failed: false, showHidden: true }),
+      onBoardSnapshot({ ...state, session: { ...onThe50E, tripType }, question }, true),
+    ];
+    expect(Object.keys(snapshots[0]).sort()).toEqual(['cardList', 'engine', 'screen', 'tripType']);
+    expect(Object.keys(snapshots[1]).sort()).toEqual(['cardList', 'screen', 'tripType']);
+    expect(snapshots.map((snapshot) => snapshot.tripType)).toEqual([tripType, tripType]);
+    const text = JSON.stringify(snapshots);
+    const rides = [...plan.trips, ...plan.hidden].flatMap((trip) => trip.rows.flatMap((row) => (row.kind === 'ride' ? [row] : [])));
+    for (const name of ['Dolvik', 'journey:', 'NSR:', ...rides.flatMap((row) => [row.from.name, row.to.name, row.destination])]) expect(text).not.toContain(name);
+    for (const row of rides) expect(text).not.toContain(`"${row.line}"`);
+    expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(text).not.toMatch(/\d{2}:\d{2}/);
+  });
+});
+
 describe('a card that starts where the traveller is', () => {
   it('is marked without the walk from there and when to set out, which would tell how far from the stop they are', () => {
     const here = { id: 'place:here', name: 'Min posisjon' };

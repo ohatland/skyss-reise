@@ -7,7 +7,6 @@ import { isAborted } from '@/entur/client';
 import { log } from '@/logging/logger';
 import { fetchBoardingInNetwork } from '@/network/boarding';
 import type { Network } from '@/network/types';
-import { loadNetwork } from '@/storage/network';
 
 export interface NetworkBoarding {
   /** The vehicles to board, by stop. Null until the first answer. */
@@ -30,7 +29,7 @@ export function useNetworkBoarding(waiting: { stopId: string; date: string; netw
   const looking = useRef<AbortController | null>(null);
   const stopId = waiting?.stopId ?? null;
   const date = waiting?.date ?? null;
-  // That of a one-off trip under way. Otherwise the saved one.
+  // That of the trip under way.
   const own = waiting?.network ?? null;
 
   const look = useCallback(() => {
@@ -39,7 +38,7 @@ export function useNetworkBoarding(waiting: { stopId: string; date: string; netw
     const current = new AbortController();
     looking.current = current;
     (async () => {
-      const network = own ?? (await loadNetwork());
+      const network = own;
       if (!network) throw new Error('No route network is built');
       const now = new Date();
       const stops = await fetchBoardingInNetwork(network, stopId, date, now, { signal: current.signal });

@@ -3,11 +3,12 @@ import { nextWeekday } from '@/core/oslo-time';
 import type { EnturQueryOptions } from '@/entur/client';
 import { fetchStopLocations } from '@/entur/vehicles';
 import { log } from '@/logging/logger';
-import { HOME, WORK } from '@/model/places';
+import { COMMUTE } from '@/model/places';
 import type { Place, TripEnds } from '@/model/types';
 import { delimitLines } from '@/network/delimit';
-import { fetchLineNetwork, fetchPassings, fetchSampleJourneys, type LinePattern, type Passing } from '@/network/entur';
+import { fetchLineNetwork, fetchLinesNamed, fetchPassings, fetchSampleJourneys, type LineNetwork, type LinePattern, type Passing } from '@/network/entur';
 import { metresBetween, walkSeconds, type Point } from '@/network/geometry';
+import { DEFAULT_EXCLUDED, isAirportCoach, isExcluded, wantsAirportCoach } from '@/network/lines';
 import type { Access, Network, NetworkLimits, NetworkPattern, NetworkStop } from '@/network/types';
 
 /** Sorts line codes the way a timetable does: 23, 23E, 50E, 400. */
@@ -112,8 +113,34 @@ export interface BuildDeps {
   onProgress?: (progress: BuildProgress) => void;
   /** The two addresses. Home and work unless given. */
   places?: { home: Place; work: Place };
-  /** The two places of a one-off trip, in place of home and work. Their stops are found by name. */
+  /** The two places of a saved or a one-off trip, in place of home and work. Their stops are found by name. */
   ends?: TripEnds;
+  /** The lines the traveller never wants. The airport coach unless given. */
+  excluded?: string[];
+  /** Leaves `network_built` out of the log, for a caller that logs the building itself. */
+  silent?: boolean;
+}
+
+/** What the airport coaches are called at Entur. */
+const AIRPORT_COACH_NAME = 'Flybuss';
+
+/**
+ * How every line that may be in runs: those of the ticket's authorities, and
+ * the airport coaches when the traveller has taken them off the list of lines
+ * they never want. A line on the list is left out here, before the lines that
+ * lead through are chosen, so that the fastest way is one the traveller would take.
+ */
+async function fetchLines(excluded: string[], options?: EnturQueryOptions): Promise<LineNetwork> {
+  const ticket = await fetchLineNetwork(TICKET_AUTHORITIES, options);
+  const points = new Map(ticket.points);
+  let patterns = ticket.patterns;
+  if (wantsAirportCoach(excluded)) {
+    const coaches = await fetchLinesNamed(AIRPORT_COACH_NAME, options);
+    for (const [id, point] of coaches.points) points.set(id, point);
+    // An airport coach run for one of the ticket's authorities is among the lines already.
+    patterns = [...patterns, ...coaches.patterns.filter(isAirportCoach)];
+  }
+  return { points, patterns: patterns.filter((pattern) => !isExcluded(pattern, excluded)) };
 }
 
 /** How far from where Entur places a stop the other stop places with its name may be and still be that stop. */
@@ -149,14 +176,16 @@ export async function buildNetwork(deps: BuildDeps = {}): Promise<Network> {
   const date = nextWeekday(now);
   const progress = (step: BuildProgress['step']) => deps.onProgress?.({ step });
 
+  const excluded = deps.excluded ?? DEFAULT_EXCLUDED;
+
   progress('lines');
-  const every = await fetchLineNetwork(TICKET_AUTHORITIES, deps.entur);
+  const every = await fetchLines(excluded, deps.entur);
 
   const ends = deps.ends && {
     from: await resolveStop(deps.ends.from, every.points, deps.entur),
     to: await resolveStop(deps.ends.to, every.points, deps.entur),
   };
-  const { home, work } = ends ? { home: ends.from, work: ends.to } : (deps.places ?? { home: HOME, work: WORK });
+  const { home, work } = ends ? { home: ends.from, work: ends.to } : (deps.places ?? { home: COMMUTE.from, work: COMMUTE.to });
 
   // The area is drawn around the two places.
   const points = [home, work].flatMap((place) => pointOf(place, every.points) ?? []);
@@ -205,10 +234,12 @@ export async function buildNetwork(deps: BuildDeps = {}): Promise<Network> {
     fastestSeconds: { toWork: toWork.fastestSeconds, fromWork: fromWork.fastestSeconds },
     limits,
     ...(ends ? { ends } : {}),
+    excluded,
   };
 
   // Of a one-off trip only that it was searched for, and the time it took, is logged: see the one-off hook.
-  if (ends) return network;
+  if (deps.silent) return network;
+  // Numbers only: how much was built and how long it took. Neither the places nor the lines.
   log.event('network_built', {
     lines: network.lines.length,
     patterns: network.patterns.length,

@@ -2,8 +2,8 @@ import { osloOffsetMinutes } from '@/core/oslo-time';
 import { formatClock } from '@/core/time';
 import { formatMargin, marginStatus, type MarginStatus } from '@/core/transfer';
 import type { PlannedTrip, RideRow, Transfer, TripRow, WalkRow } from '@/core/trips';
-import { HERE, WORK } from '@/model/places';
-import { placeRef, type StopRef, type TripId, type TripTypeId } from '@/model/types';
+import { HERE, WORK, isTripId } from '@/model/places';
+import { placeRef, type StopRef, type TripId } from '@/model/types';
 
 /**
  * How long a trip stays on the front page after its first vehicle has left.
@@ -12,21 +12,22 @@ import { placeRef, type StopRef, type TripId, type TripTypeId } from '@/model/ty
  */
 export const JUST_LEFT_SECONDS = 5 * 60;
 
-/** Before this hour, Norwegian time, the app opens on "Til jobb"; from it, on "Fra jobb". */
-export const TO_WORK_BEFORE_HOUR = 12;
+/** Before this hour, Norwegian time, the app opens on a saved trip the way it is saved; from it, turned round. */
+export const BACK_FROM_HOUR = 12;
 
 /**
- * The trip type the front page opens on until the position is known: to work
- * in the morning, from work after noon.
+ * Which way the front page opens a saved trip until the position is used to
+ * tell: as it is saved in the morning, to work, and turned round after noon.
+ * True for turned round.
  */
-export function defaultTripType(now: Date): TripTypeId {
+export function opensTurnedRound(now: Date): boolean {
   const osloHour = new Date(now.getTime() + osloOffsetMinutes(now) * 60_000).getUTCHours();
-  return osloHour < TO_WORK_BEFORE_HOUR ? 'toWork' : 'fromWork';
+  return osloHour >= BACK_FROM_HOUR;
 }
 
-/** What the front page was asked to show: the trip of a route parameter, or that of the time of day when it names none. */
-export function tripOfParam(param: string | undefined, now: Date): TripId {
-  return param === 'toWork' || param === 'fromWork' || param === 'oneOff' ? param : defaultTripType(now);
+/** The trip a screen was asked to show by a route parameter. Null when it names none. */
+export function tripOfParam(param: string | string[] | undefined): TripId | null {
+  return isTripId(param) ? param : null;
 }
 
 /** The names that are common nouns, and are written with a small letter within a text: "Gå fra jobb", "Gå fra min posisjon". */

@@ -2,6 +2,7 @@ import { osloIso } from '@/core/oslo-time';
 import type { EnturQueryOptions } from '@/entur/client';
 import { fetchJourneyCalls } from '@/entur/journey';
 import { log } from '@/logging/logger';
+import { isPrivate } from '@/model/places';
 import type { TripId } from '@/model/types';
 import { planOnBoardInNetwork, type NetworkOnBoard } from '@/network/onboard';
 import { timetableFor } from '@/network/plan';
@@ -73,8 +74,8 @@ export async function followInNetwork(
   log.event('vehicle_followed', {
     engine: 'network',
     tripType,
-    // Where a one-off trip goes is not logged, and the line would tell.
-    line: tripType === 'oneOff' ? undefined : plan.vehicle?.line,
+    // Where a trip between the traveller's own places goes is not logged, and the line would tell.
+    line: isPrivate(tripType) ? undefined : plan.vehicle?.line,
     found: plan.vehicle !== null,
     twin: twin !== null,
     live: plan.vehicle?.live,

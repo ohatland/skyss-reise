@@ -134,6 +134,6 @@ Bygget på grenen `forside-pa-rutenettet`. Forsiden henter kortene fra søket i 
 - **Sanntid** hentes for bussene i kortene som vises, og for inntil 20 busser som etter rutetiden gikk de siste ti minuttene. En forsinket buss som ikke har gått, står da som vanlig kort og ikke som passert. Kortene bak «Vis flere» står på rutetiden.
 - **Etter midnatt** søkes det også i rutetidene for døgnet før (til klokken 05), og fra klokken 21 i dem for døgnet etter.
 - **Samme avgang to ganger hos Entur** er ett kort, med turen som melder sanntid.
-- **Uten rutenett** sier forsiden «Rutenettet er ikke bygget ennå. Kortene kommer fra søk i det.» og har knappen «Bygg rutenettet», som åpner Rutenett-skjermen. *Ordlyden er min.*
+- **Uten rutenett** sier forsiden «Rutenettet er ikke bygget ennå. Kortene kommer fra søk i det.» og har knappen «Bygg rutenettet», som åpner reisen under «Mine reiser» (se [mine-reiser.md](mine-reiser.md)). *Ordlyden er min.*
 - **«Typisk fremme N min senere»** står ikke på kortene fra nettet: søket henter ikke Enturs typiske forsinkelse.
 - **Den gamle forsiden** har ikke «Gå om bord», kart eller tannhjul. Et trykk på et kort der starter om bord på de lagrede alternativene.

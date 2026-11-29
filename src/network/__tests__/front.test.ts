@@ -3,7 +3,7 @@ import { formatMargin } from '@/core/transfer';
 import { missedTransferText } from '@/core/front-page';
 import type { TripCard } from '@/core/trips';
 import { setLogSinks } from '@/logging/logger';
-import { TRIP_TYPES } from '@/model/places';
+import { endsOf } from '@/network/trip';
 import { linesAndStopsOf } from '@/network/cards';
 import { planFrontPage, type FrontMemory } from '@/network/front';
 import { datesBeside, planInNetwork, timetableFor } from '@/network/plan';
@@ -41,7 +41,7 @@ const lateBy = (table: Timetable, line: string, seconds: number): [string, Expec
 
 const look = (table: Timetable, clock: string, memory: FrontMemory | null = null, over: { origin?: Record<string, number>; delays?: [string, number][]; lookUpBoarding?: boolean; fromPosition?: boolean } = {}) =>
   planFrontPage({
-    ends: TRIP_TYPES.toWork,
+    ends: endsOf({}, 'toWork'),
     index: indexTimetable(withRealtime(table, new Map((over.delays ?? []).map(([line, seconds]) => lateBy(table, line, seconds)))), stops, 300),
     origin: over.origin ?? { home: 0 },
     target: { work: 0 },
@@ -112,7 +112,7 @@ describe('a departure Entur lists twice', () => {
 
   it('is the journey that reports', () => {
     const index = indexTimetable(withRealtime(table, new Map([lateBy({ ...table, trips: [twin] }, '410', 60)])), stops, 300);
-    const found = planFrontPage({ ends: TRIP_TYPES.toWork, index, origin: { home: 0 }, target: { work: 0 }, now: moment('07:00'), memory: null });
+    const found = planFrontPage({ ends: endsOf({}, 'toWork'), index, origin: { home: 0 }, target: { work: 0 }, now: moment('07:00'), memory: null });
     expect(found.trips.map((card) => [card.cardKey, text(card)])).toEqual([[`journey:410-twin@${DAY}`, '410 07:11, 23E 07:22 (1:00), fremme 07:40']]);
   });
 });
@@ -358,7 +358,7 @@ describe('the night after midnight', () => {
     expect(joined.trips).toEqual([{ ...nightBus, date: DAY, times: [at('00:40'), at('01:20')] }]);
 
     const found = planFrontPage({
-      ends: TRIP_TYPES.toWork,
+      ends: endsOf({}, 'toWork'),
       index: indexTimetable(joined, stops, 300),
       origin: { home: 0 },
       target: { work: 0 },

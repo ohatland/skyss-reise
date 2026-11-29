@@ -7,8 +7,10 @@ import { log } from '@/logging/logger';
 import { HERE } from '@/model/places';
 import type { Place, TripEnds } from '@/model/types';
 import { buildNetwork } from '@/network/build';
+import { isBuiltWith } from '@/network/lines';
 import { adoptNetwork, isHere, leadsThrough } from '@/network/one-off';
 import type { Network } from '@/network/types';
+import { loadExcludedLines } from '@/storage/excluded-lines';
 import { keepOneOff, loadOneOff, loadRecentPlaces, rememberPlaces, saveOneOff } from '@/storage/one-off';
 
 /** What stands between the traveller and the cards of the one-off trip. */
@@ -92,11 +94,13 @@ export function useOneOff(shown: boolean): OneOff {
       }
       const positionMs = Date.now() - started;
       const now = new Date();
-      const known = adoptNetwork(await loadOneOff(), places, now);
+      const [saved, excluded] = await Promise.all([loadOneOff(), loadExcludedLines()]);
+      // A network built with another list of lines the traveller never wants is built again.
+      const known = saved && isBuiltWith(saved, excluded) ? adoptNetwork(saved, places, now) : null;
       if (signal.aborted) return;
       if (!known) setStatus('building');
       try {
-        const found = known ?? (await buildNetwork({ ends: places, now, entur: { signal } }));
+        const found = known ?? (await buildNetwork({ ends: places, excluded, silent: true, now, entur: { signal } }));
         if (signal.aborted) return;
         // What is logged: that a trip was searched for, and how long it took. Not the places, nor the position.
         log.event('one_off_searched', { ok: true, built: !known, found: leadsThrough(found), positionMs, ms: Date.now() - started });
@@ -141,6 +145,12 @@ export function useOneOff(shown: boolean): OneOff {
       // A search under way, or one that failed, stands.
       if (pending.current) return;
       setNetwork(saved);
+      // The list of lines the traveller never wants has changed since the trip was searched for: it is searched for again.
+      if (saved?.ends && !isBuiltWith(saved, await loadExcludedLines())) {
+        if (current && !pending.current) search(saved.ends);
+        return;
+      }
+      if (!current || pending.current) return;
       if (!saved?.ends || (!isHere(saved.ends.from) && !isHere(saved.ends.to))) {
         setStatus('ready');
         return;

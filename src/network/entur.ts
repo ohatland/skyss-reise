@@ -75,6 +75,16 @@ export async function fetchLineNetwork(authorities: string[], options: EnturQuer
   return toLineNetwork(await enturQuery<LinesResponse>('network_lines', LINES_QUERY, { authorities }, options));
 }
 
+const NAMED_LINES_QUERY = LINES_QUERY.replace('NetworkLines($authorities: [String])', 'NetworkNamedLines($name: String)').replace('lines(authorities: $authorities)', 'lines(name: $name)');
+
+/**
+ * Every variant of the lines with the text in their name, whoever runs them:
+ * "Flybuss" gives the airport coaches of the whole country, a few dozen lines.
+ */
+export async function fetchLinesNamed(name: string, options: EnturQueryOptions = {}): Promise<LineNetwork> {
+  return toLineNetwork(await enturQuery<LinesResponse>('network_named_lines', NAMED_LINES_QUERY, { name }, options));
+}
+
 const JOURNEYS_QUERY = `
   query NetworkJourneys($ids: [ID], $date: Date) {
     lines(ids: $ids) { journeyPatterns { id serviceJourneysForDate(date: $date) { id } } }

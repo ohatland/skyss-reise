@@ -8,7 +8,6 @@ import { fetchJourneySections } from '@/entur/geometry';
 import { fetchVehiclePositions, type VehiclePosition } from '@/entur/vehicles';
 import { useActive } from '@/hooks/use-active';
 import { log } from '@/logging/logger';
-import { loadNetworkFor } from '@/storage/one-off';
 
 /**
  * The card the map shows. Kept here and not in the address of the screen: a
@@ -59,7 +58,7 @@ export function useTripMap(trip: TripOnMap | null): TripMapState {
     if (!trip) return;
     const current = new AbortController();
     (async () => {
-      const network = trip.network ?? (await loadNetworkFor(trip.tripType));
+      const network = trip.network ?? null;
       const sections = await fetchJourneySections(
         rides.map((ride) => ride.serviceJourneyId),
         { signal: current.signal },

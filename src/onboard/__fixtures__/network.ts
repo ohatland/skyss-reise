@@ -1,8 +1,8 @@
 import { DAY } from '@/entur/__fixtures__/calls';
 import type { StopCall } from '@/entur/calls';
 import type { JourneyCall } from '@/entur/journey';
-import { TRIP_TYPES } from '@/model/places';
-import type { StopRef, TripTypeId } from '@/model/types';
+import { endsOf } from '@/network/trip';
+import type { StopRef } from '@/model/types';
 import { planOnBoardInNetwork } from '@/network/onboard';
 import { indexTimetable, secondsInto } from '@/network/search';
 import type { TimetableTrip } from '@/network/timetable';
@@ -56,7 +56,7 @@ export function runsOf(calls: StopCall[], stops: NetworkStop[], date = DAY): Tim
 
 /** A route network to follow a vehicle in: its stops, and the stops where the trip ends with the walk from each. */
 export interface World {
-  tripType: TripTypeId;
+  tripType: 'toWork' | 'fromWork';
   stops: NetworkStop[];
   target: Access;
 }
@@ -78,7 +78,7 @@ export const lookIn =
   ({ journey, calls, following, now, memory = null }: Look): OnBoardPlan =>
     planOnBoardInNetwork({
       tripType: world.tripType,
-      ends: TRIP_TYPES[world.tripType],
+      ends: endsOf({}, world.tripType),
       index: indexTimetable({ date: DAY, stops: world.stops.map((one) => one.id), trips: runsOf(calls, world.stops) }, world.stops, TRANSFER_WALK_METRES),
       target: world.target,
       journey,

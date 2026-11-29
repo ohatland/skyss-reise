@@ -31,13 +31,14 @@ export interface VehicleMapState {
 }
 
 /**
- * The lines and stops of the cards on the front page for the trip: those
+ * The lines and stops of the cards on the front page for the trip, a saved
+ * one by its id or the one-off trip: those
  * shown, those behind "show more", and those of vehicles that have just left.
  * The cards the front page showed last are used while they are fresh;
  * otherwise the search is run. Null when no route network is built.
  */
-export async function linesAndStops(tripType: TripId, signal?: AbortSignal, now: Date = new Date()): Promise<{ lines: string[]; stops: StopLocation[] } | null> {
-  const network = await loadNetworkFor(tripType);
+export async function linesAndStops(tripType: TripId, saved: string | null, signal?: AbortSignal, now: Date = new Date()): Promise<{ lines: string[]; stops: StopLocation[] } | null> {
+  const network = await loadNetworkFor(tripType, saved);
   if (!network) return null;
   const known = latestNetworkPlan(tripType, network);
   const plan = known && now.getTime() - new Date(known.at).getTime() <= MAP_PLAN_MAX_AGE_MS ? known : await planInNetwork(network, tripType, now, { entur: { signal } });
@@ -51,7 +52,7 @@ export async function linesAndStops(tripType: TripId, signal?: AbortSignal, now:
  * reports is fetched, whatever its line, and every stop of the route network
  * is shown.
  */
-export function useVehicleMap(tripType: TripId, everyBus = false): VehicleMapState {
+export function useVehicleMap(tripType: TripId, saved: string | null, everyBus = false): VehicleMapState {
   const active = useActive();
   const [state, setState] = useState<Omit<VehicleMapState, 'refresh'>>({ vehicles: null, stops: [], noNetwork: false, noLines: false, failed: false, at: null });
   const looking = useRef<AbortController | null>(null);
@@ -63,13 +64,13 @@ export function useVehicleMap(tripType: TripId, everyBus = false): VehicleMapSta
 
     (async () => {
       if (everyBus) {
-        const [network, vehicles] = await Promise.all([loadNetworkFor(tripType), fetchVehiclePositions(null, { signal: current.signal })]);
+        const [network, vehicles] = await Promise.all([loadNetworkFor(tripType, saved), fetchVehiclePositions(null, { signal: current.signal })]);
         if (current.signal.aborted) return;
         setState({ vehicles, stops: network?.stops ?? [], noNetwork: false, noLines: false, failed: false, at: new Date().toISOString() });
         log.event('map_refreshed', { vehicles: vehicles.length, lines: 0, everyBus: true });
         return;
       }
-      const found = await linesAndStops(tripType, current.signal);
+      const found = await linesAndStops(tripType, saved, current.signal);
       if (current.signal.aborted) return;
       if (!found || found.lines.length === 0) {
         setState({ vehicles: [], stops: [], noNetwork: !found, noLines: Boolean(found), failed: false, at: null });
@@ -84,7 +85,7 @@ export function useVehicleMap(tripType: TripId, everyBus = false): VehicleMapSta
       log.error(error, { where: 'useVehicleMap' });
       setState((before) => ({ ...before, failed: true }));
     });
-  }, [tripType, everyBus]);
+  }, [tripType, saved, everyBus]);
 
   useEffect(() => {
     if (!active) return;

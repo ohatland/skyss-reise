@@ -14,7 +14,8 @@ export const MAP_REFRESH_INTERVAL_MS = 15_000;
 
 /**
  * Who the period ticket is valid with: Skyss (bus, light rail and boat) and Vy's
- * trains. The airport coach is private and never searched. The ticket's zone is
+ * trains. The airport coach is private, and is fetched only when the traveller
+ * has taken it off the list of lines they never want. The ticket's zone is
  * not checked, so a train leaving the zone would still be suggested.
  */
 export const TICKET_AUTHORITIES = ['SKY:Authority:SKY', 'VYG:Authority:VYT'];

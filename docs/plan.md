@@ -21,7 +21,7 @@ Appen heter **Bussbytte** (valgt av brukeren 17. november 2026). Arbeidsnavnet v
 - To reisetyper: Til jobb og Fra jobb, hver med faste start- og målholdeplasser.
 - Jobben ligger i Lønningsflaten 22. Grana er nærmeste holdeplass, men det går sjelden buss derfra, så brukeren må ofte gå til eller fra Birkelandsskiftet. Det er grunnen til at reisetypene har to holdeplasser i jobbenden. Gangen mellom jobben og holdeplassen er dermed en del av reisen.
 - Reisen regnes fra dør til dør (avgjort 13. november 2026): Til jobb viser når brukeren er fremme på jobben, Fra jobb viser når brukeren må gå fra jobben. Hvert sted har holdeplasser med gangtid.
-- Periodebilletten gjelder buss, bybane, båt og tog innenfor sonen. Appen søker derfor bare hos Skyss og Vy tog. Flybussen er privat, dekkes ikke, og skal aldri vises. Sonegrensen kontrolleres ikke.
+- Periodebilletten gjelder buss, bybane, båt og tog innenfor sonen. Appen søker derfor bare hos Skyss og Vy tog. Flybussen er privat, dekkes ikke, og skal aldri vises: den står først i listen «Linjer du aldri vil ha», som brukeren styrer selv (se [design/mine-reiser.md](design/mine-reiser.md)). Sonegrensen kontrolleres ikke.
 - Hva appen er til for, med brukerens ord 13. november 2026: som busspassasjer bryr brukeren seg om hvor og når bussen går. Appen skal forenkle reisekombinasjonene, slik at brukeren slipper å sammenligne mange alternativer selv og får enkel oversikt ved å se på appen.
 - Hver reisetype har lagrede alternativer: kjeder av etapper. En etappe har fra-holdeplass, til-holdeplass og én eller flere ruter, eller er gange.
 - Alternativene finnes i en kartleggingsøkt: appen søker hos Entur på flere måter gjennom et tidsrom, slår sammen funnene, og brukeren huker av dem som skal lagres. De kan også bygges manuelt etappe for etappe. Etter lagring skal brukeren ikke trenge å forholde seg til dem igjen.
@@ -625,10 +625,26 @@ Bygget på grenen `reisen-i-kartet` (fra `main` `9b7c384`). Ikke committet. Regl
 
 Prøvd i nettleseren ved 375 px. Kartet selv er ikke sett på telefon.
 
+### Mine reiser (29. november 2026)
+
+Bygget på grenen `mine-reiser` (fra `main` `06ead33`). Ikke committet. Skissen, brukerens ord og valgene står i [design/mine-reiser.md](design/mine-reiser.md).
+
+- Skjermen bak tannhjulet er «Mine reiser» (`src/app/mine-reiser/index.tsx`): listen over lagrede reiser, «Ny reise» og «Linjer du aldri vil ha». En reise åpnes i `src/app/mine-reiser/[id].tsx`: navn, Fra og Til, «Lagre», «Bygg rutenettet på nytt» og «Slett reisen». `src/app/rutenett.tsx` er fjernet.
+- Forsiden har ett valg per lagret reise og «Annen», og «Snu» i stedet for fanene «Til jobb» og «Fra jobb».
+- `src/storage/trips.ts`: de lagrede reisene, ett rutenett per reise, og overgangen fra `network:v1`. `src/storage/network.ts` er fjernet.
+- `src/network/lines.ts` og `src/storage/excluded-lines.ts`: listen over linjer brukeren aldri vil ha. Flybussen er første innslag og hentes fra Entur bare når den er tatt av listen.
+- `src/model/places.ts`: `COMMUTE` er reisen som sto i koden. `TRIP_TYPES` er borte. `TripId` er `toWork`, `fromWork`, `out`, `back` og `oneOff`: retning og hva som kan logges.
+- Hvert rutenett bærer stedene sine (`Network.ends`) og listen det ble bygget med (`Network.excluded`). Reisen om bord tar med seg nettet sitt.
+- 38 suiter og 585 tester, mot 35 og 533.
+
+Prøvd i nettleseren ved 375 px, fra de ekte dataene der (kopi tatt først, lagt tilbake etterpå): overgangen fra `network:v1`, forsiden med «Snu», listen, ny reise, endring av navn (ingen bygging), av sted (bygging) og stedene byttet om (ingen bygging), sletting, den tomme forsiden, «Annen» uten lagrede reiser, og for en lagret reise: trykk på kort, kartet og «Gå om bord» til om bord-skjermen. I listen over linjer: lagt til 50E, tatt av Flybussen (FB50 og FB51 kom inn i nettet), og lagt tilbake.
+
+Ikke prøvd: på telefon; overgangen på brukerens telefon; et kort som faktisk går med flybussen; bygging som feiler; fullt lager; mer enn to lagrede reiser.
+
 ### Åpne spørsmål til brukeren
 
 - Skal appen vise hvor du bør gå av som en del av kortet, eller først når du nærmer deg?
-- Skal du selv kunne velge bort linjerekker, slik du i dag velger alternativer, eller skal appen bare vise det som er raskt nok?
+- Skal du selv kunne velge bort linjerekker, slik du i dag velger alternativer, eller skal appen bare vise det som er raskt nok? Enkeltlinjer kan nå holdes ute i «Linjer du aldri vil ha».
 
 ## Modeller og økter for videre arbeid
 

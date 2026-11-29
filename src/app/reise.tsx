@@ -58,7 +58,7 @@ export default function TripMapScreen() {
     }
     const boarding = boardingOf(shown.trip);
     if (!boarding) return;
-    onBoardStore.start(shown.tripType, boarding, new Date(), shown.tripType === 'oneOff' ? shown.network : undefined);
+    onBoardStore.start(shown.tripType, boarding, new Date(), shown.network);
     // The map is left behind, so that back from on board leads to the front page.
     router.replace('/om-bord');
   };

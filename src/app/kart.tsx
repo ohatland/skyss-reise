@@ -20,10 +20,12 @@ import { useVehicleMap } from '@/hooks/use-vehicle-map';
  */
 export default function MapScreen() {
   const theme = useTheme();
-  const params = useLocalSearchParams<{ tripType?: string }>();
-  const tripType = tripOfParam(params.tripType, new Date());
+  // The trip the front page was on: which way it goes, and the saved trip it is. Opened with neither, there is no trip.
+  const params = useLocalSearchParams<{ tripType?: string; trip?: string }>();
+  const tripType = tripOfParam(params.tripType) ?? 'out';
+  const saved = typeof params.trip === 'string' && params.trip ? params.trip : null;
   const [everyBus, setEveryBus] = useState(false);
-  const { vehicles, stops, noNetwork, noLines, failed, at, refresh } = useVehicleMap(tripType, everyBus);
+  const { vehicles, stops, noNetwork, noLines, failed, at, refresh } = useVehicleMap(tripType, saved, everyBus);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const shown = vehicles ?? [];
   const selected = shown.find((vehicle) => vehicle.vehicleId === selectedId) ?? null;
@@ -68,7 +70,7 @@ export default function MapScreen() {
           </Text>
         </Pressable>
       )}
-      {noNetwork && <Text style={[styles.body, styles.notice, { color: theme.textSecondary }]}>{tripType === 'oneOff' ? 'Ingen reise er valgt ennå' : 'Rutenettet er ikke bygget ennå'}, så det er ingen linjer å vise.</Text>}
+      {noNetwork && <Text style={[styles.body, styles.notice, { color: theme.textSecondary }]}>{tripType === 'oneOff' || !saved ? 'Ingen reise er valgt ennå' : 'Rutenettet er ikke bygget ennå'}, så det er ingen linjer å vise.</Text>}
       {noLines && <Text style={[styles.body, styles.notice, { color: theme.textSecondary }]}>Ingen reiser akkurat nå, så det er ingen linjer å vise.</Text>}
       {vehicles && !noNetwork && !noLines && shown.length === 0 && (
         <Text style={[styles.body, styles.notice, { color: theme.textSecondary }]}>Ingen busser melder posisjon akkurat nå.</Text>

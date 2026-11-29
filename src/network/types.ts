@@ -45,10 +45,14 @@ export interface Network {
   fastestSeconds: { toWork: number | null; fromWork: number | null };
   limits: NetworkLimits;
   /**
-   * The two places of a one-off trip. `fastestSeconds.toWork` is then the way
-   * from the first to the second. Absent in the network of the commutes.
+   * The two places the network is built between: those of a saved trip, or of
+   * a one-off trip. `fastestSeconds.toWork` is the way from the first to the
+   * second, and `fromWork` the way back. Absent in a network from before trips
+   * could be saved, which is between the two places written in the code.
    */
   ends?: TripEnds;
+  /** The lines the traveller never wants, as the list was when the network was built. Absent before there was a list. */
+  excluded?: string[];
 }
 
 /** What decides which lines are in. */

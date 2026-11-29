@@ -4,17 +4,18 @@ import { log } from '@/logging/logger';
 import type { Place, TripEnds, TripId } from '@/model/types';
 import { withRecent } from '@/network/one-off';
 import type { Network } from '@/network/types';
-import { loadNetwork } from '@/storage/network';
+import { withoutExcludedLines } from '@/storage/excluded-lines';
+import { loadTripNetwork } from '@/storage/trips';
 
-/** The network of the last one-off trip. Kept apart from that of the commutes, which it must never replace. */
+/** The network of the last one-off trip. Kept apart from those of the saved trips, which it must never replace. */
 const NETWORK_KEY = 'one-off-network:v1';
 const RECENT_KEY = 'recent-places:v1';
 
 /** The trip at hand, with the position as it was read last. Undefined until it has been read from the phone. */
 let current: Network | null | undefined;
 
-/** The last one-off trip that was searched for, with its network. Null when there is none, or storage cannot be read. */
-export async function loadOneOff(): Promise<Network | null> {
+/** The last one-off trip as it is stored, with every line it was built with. */
+async function loadStoredOneOff(): Promise<Network | null> {
   if (current !== undefined) return current;
   try {
     const stored = await AsyncStorage.getItem(NETWORK_KEY);
@@ -26,6 +27,15 @@ export async function loadOneOff(): Promise<Network | null> {
     log.error(error, { where: 'loadOneOff' });
     return null;
   }
+}
+
+/**
+ * The last one-off trip that was searched for, with its network, without the
+ * lines the traveller never wants. Null when there is none, or storage cannot be read.
+ */
+export async function loadOneOff(): Promise<Network | null> {
+  const stored = await loadStoredOneOff();
+  return stored && withoutExcludedLines(stored);
 }
 
 /** The trip as it is now, for every screen, without writing it to the phone: for a position that has been read again. */
@@ -43,9 +53,10 @@ export async function saveOneOff(network: Network): Promise<void> {
   }
 }
 
-/** The network a trip is searched for in. */
-export function loadNetworkFor(trip: TripId): Promise<Network | null> {
-  return trip === 'oneOff' ? loadOneOff() : loadNetwork();
+/** The network a trip is searched for in: that of the saved trip with the id given, or of the one-off trip. Null when there is none. */
+export function loadNetworkFor(trip: TripId, saved?: string | null): Promise<Network | null> {
+  if (trip === 'oneOff') return loadOneOff();
+  return saved ? loadTripNetwork(saved) : Promise.resolve(null);
 }
 
 /** The places used last, the latest first. */

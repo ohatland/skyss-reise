@@ -86,7 +86,7 @@ export function createOnBoardStore(look: Look = refresh) {
     },
 
     /**
-     * The traveller says they have boarded this vehicle. Replaces any trip before it. A one-off trip brings the
+     * The traveller says they have boarded this vehicle. Replaces any trip before it. The trip brings the
      * network it was found in.
      */
     start(tripType: TripId, boarded: Boarded & { line: string; destination: string }, now: Date = new Date(), network?: Network) {

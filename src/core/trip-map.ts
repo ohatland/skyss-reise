@@ -4,7 +4,7 @@ import { rowsOnBoard } from '@/core/on-board';
 import { formatClock } from '@/core/time';
 import { keepsTimetable, type PlannedTrip, type RideRow, type TripRow } from '@/core/trips';
 import type { VehiclePosition } from '@/entur/vehicles';
-import { HOME, WORK } from '@/model/places';
+import { COMMUTE } from '@/model/places';
 import { placeRef, type Place, type StopRef, type TripId } from '@/model/types';
 import { metresBetween, type Point } from '@/network/geometry';
 import type { Network } from '@/network/types';
@@ -125,9 +125,9 @@ export interface TripRoute {
 /** A change of platform shorter than this is not drawn as a walk. */
 const SAME_SPOT_METRES = 5;
 
-/** The traveller's own places, by the id a trip names them with. A one-off trip has its two in its network. */
+/** The traveller's own places, by the id a trip names them with: the two of the network, and those in the code for a network from before it had any. */
 function placesOf(network: Pick<Network, 'ends'> | null): Map<string, Point> {
-  const places: Place[] = [HOME, WORK, ...(network?.ends ? [network.ends.from, network.ends.to] : [])];
+  const places: Place[] = [COMMUTE.from, COMMUTE.to, ...(network?.ends ? [network.ends.from, network.ends.to] : [])];
   return new Map(places.flatMap((place): [string, Point][] => (place.coordinates ? [[placeRef(place).id, place.coordinates]] : [])));
 }
 
@@ -263,7 +263,7 @@ export interface TripOnMap {
    * waits at a stop, or on board while they are on a vehicle.
    */
   source: 'front' | 'waiting' | 'riding';
-  /** The network a one-off trip was found in. */
+  /** The network the trip was found in. */
   network?: Network;
 }
 

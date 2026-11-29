@@ -12,6 +12,7 @@ import type { BoardingChoice } from '@/core/boarding';
 import { useNetworkBoarding } from '@/hooks/use-network-boarding';
 import { useNetworkPlan } from '@/hooks/use-network-plan';
 import { useTheme } from '@/hooks/use-theme';
+import { useTripNetwork } from '@/hooks/use-trips';
 import { onBoardStore } from '@/onboard/store';
 
 /**
@@ -25,22 +26,26 @@ import { onBoardStore } from '@/onboard/store';
 export default function BoardingPickerScreen() {
   const theme = useTheme();
   // With `stop`, the traveller waits at that stop in a trip that is going, and picks the vehicle they change to.
-  const params = useLocalSearchParams<{ tripType?: string; stop?: string }>();
-  const tripType = tripOfParam(params.tripType, new Date());
+  const params = useLocalSearchParams<{ tripType?: string; trip?: string; stop?: string }>();
+  const tripType = tripOfParam(params.tripType) ?? 'out';
+  const saved = typeof params.trip === 'string' && params.trip ? params.trip : null;
   const waitingAt = typeof params.stop === 'string' && params.stop ? params.stop : null;
   // Waiting at a stop, the vehicles are those that leave it or a stop within a walk of it.
   const [going] = useState(() => onBoardStore.get()?.session ?? null);
   const waiting = waitingAt !== null && going?.following.gotOffAt ? going.following : null;
   const atStop = useNetworkBoarding(waiting ? { stopId: waiting.gotOffAt!, date: waiting.date, network: going?.network } : null);
   // Before a trip, they are the vehicles of the cards on the front page, each at the stop where its card boards it.
-  const front = useNetworkPlan(tripType, { boarding: true, enabled: waiting === null });
+  // The network of the trip the front page was on: of the saved trip, or of the one-off trip.
+  const own = useTripNetwork(waiting ? null : tripType, saved);
+  const searched = useNetworkPlan(tripType, { boarding: true, enabled: waiting === null && own.network !== null, network: own.network });
+  const front = { ...searched, noNetwork: own.loaded && own.network === null };
   const plan = waiting ? (atStop.stops ? { at: atStop.at! } : null) : front.plan;
   const { noNetwork, failed, refresh } = waiting ? { noNetwork: false, failed: atStop.failed, refresh: atStop.refresh } : front;
   const stops = waiting ? (atStop.stops ?? []) : (front.plan?.boarding ?? []);
 
   const board = (choice: BoardingChoice) => {
     // Waiting in a trip that is going, the trip goes on with the vehicle picked. Otherwise a new trip starts.
-    if (!waitingAt || !onBoardStore.board(nextVehicleOfChoice(choice))) onBoardStore.start(tripType, boardingOfChoice(choice), new Date(), tripType === 'oneOff' ? (front.network ?? going?.network) : undefined);
+    if (!waitingAt || !onBoardStore.board(nextVehicleOfChoice(choice))) onBoardStore.start(tripType, boardingOfChoice(choice), new Date(), front.network ?? own.network ?? going?.network);
     // The picker is left behind, so that back from on board leads to the front page.
     router.replace('/om-bord');
   };

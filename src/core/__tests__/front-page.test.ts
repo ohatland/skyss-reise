@@ -3,7 +3,7 @@ import {
   cardLabels,
   cardLines,
   startsWalking,
-  defaultTripType,
+  opensTurnedRound,
   labelsOnEveryCard,
   missedTransferText,
   placeName,
@@ -15,7 +15,7 @@ import {
   walkText,
 } from '@/core/front-page';
 import type { PlannedTrip, RideRow, Transfer, WalkRow } from '@/core/trips';
-import { HERE, WORK } from '@/model/places';
+import { COMMUTE, HERE, WORK, isBack, isPrivate, tripIdOf } from '@/model/places';
 import { placeRef } from '@/model/types';
 
 const work = { id: 'place:work', name: 'Jobb' };
@@ -72,13 +72,31 @@ function trip(overrides: Partial<PlannedTrip>): PlannedTrip {
   };
 }
 
-describe('defaultTripType', () => {
-  it('opens on Til jobb before noon and Fra jobb from noon, Norwegian time', () => {
-    expect(defaultTripType(new Date('2026-11-16T10:59:00Z'))).toBe('toWork'); // 11:59 in winter
-    expect(defaultTripType(new Date('2026-11-16T11:00:00Z'))).toBe('fromWork'); // 12:00
-    expect(defaultTripType(new Date('2026-07-01T09:59:00Z'))).toBe('toWork'); // 11:59 in summer
-    expect(defaultTripType(new Date('2026-07-01T10:00:00Z'))).toBe('fromWork');
-    expect(defaultTripType(new Date('2026-11-16T23:30:00Z'))).toBe('toWork'); // 00:30 the next day
+describe('opensTurnedRound', () => {
+  it('opens a saved trip the way it is saved before noon, and turned round from noon, Norwegian time', () => {
+    expect(opensTurnedRound(new Date('2026-11-16T10:59:00Z'))).toBe(false); // 11:59 in winter
+    expect(opensTurnedRound(new Date('2026-11-16T11:00:00Z'))).toBe(true); // 12:00
+    expect(opensTurnedRound(new Date('2026-07-01T09:59:00Z'))).toBe(false); // 11:59 in summer
+    expect(opensTurnedRound(new Date('2026-07-01T10:00:00Z'))).toBe(true);
+    expect(opensTurnedRound(new Date('2026-11-16T22:59:00Z'))).toBe(true); // 23:59
+    expect(opensTurnedRound(new Date('2026-11-16T23:30:00Z'))).toBe(false); // 00:30 the next day
+  });
+
+  it('gives the trip between the places in the code the names it had: to work in the morning, from work after noon', () => {
+    const ends = { from: COMMUTE.from, to: COMMUTE.to };
+    expect(tripIdOf(ends, opensTurnedRound(new Date('2026-11-30T07:00:00+01:00')))).toBe('toWork');
+    expect(tripIdOf(ends, opensTurnedRound(new Date('2026-11-30T16:00:00+01:00')))).toBe('fromWork');
+  });
+
+  it('gives any other saved trip a name that tells the way only', () => {
+    const ends = { from: { id: 'a', name: 'Hjemme' }, to: { id: 'b', name: 'Hytta' } };
+    expect(tripIdOf(ends, opensTurnedRound(new Date('2026-11-30T07:00:00+01:00')))).toBe('out');
+    expect(tripIdOf(ends, opensTurnedRound(new Date('2026-11-30T16:00:00+01:00')))).toBe('back');
+    // The places in the code with one of them changed are the traveller's own.
+    expect(tripIdOf({ from: COMMUTE.from, to: { ...COMMUTE.to, coordinates: { latitude: 60.3, longitude: 5.3 } } }, false)).toBe('out');
+    expect(tripIdOf({ from: COMMUTE.to, to: COMMUTE.from }, false)).toBe('out');
+    expect([isPrivate('toWork'), isPrivate('fromWork'), isPrivate('out'), isPrivate('back'), isPrivate('oneOff')]).toEqual([false, false, true, true, true]);
+    expect([isBack('toWork'), isBack('fromWork'), isBack('out'), isBack('back'), isBack('oneOff')]).toEqual([false, true, false, true, false]);
   });
 });
 
@@ -310,11 +328,12 @@ describe('the names of places', () => {
 });
 
 describe('tripOfParam', () => {
-  it('is the trip the parameter names, and that of the time of day otherwise', () => {
-    const morning = new Date('2026-11-30T07:00:00+01:00');
-    expect(tripOfParam('oneOff', morning)).toBe('oneOff');
-    expect(tripOfParam('fromWork', morning)).toBe('fromWork');
-    expect(tripOfParam('noe', morning)).toBe('toWork');
-    expect(tripOfParam(undefined, morning)).toBe('toWork');
+  it('is the trip the parameter names, and none otherwise', () => {
+    expect(tripOfParam('oneOff')).toBe('oneOff');
+    expect(tripOfParam('fromWork')).toBe('fromWork');
+    expect(tripOfParam('back')).toBe('back');
+    expect(tripOfParam('noe')).toBeNull();
+    expect(tripOfParam(['out'])).toBeNull();
+    expect(tripOfParam(undefined)).toBeNull();
   });
 });

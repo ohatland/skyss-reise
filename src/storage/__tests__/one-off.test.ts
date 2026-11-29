@@ -4,7 +4,8 @@ import { setLogSinks } from '@/logging/logger';
 import { HERE } from '@/model/places';
 import { DEFAULT_LIMITS } from '@/network/build';
 import type { Network } from '@/network/types';
-import { loadNetwork, saveNetwork } from '@/storage/network';
+import { forgetExcludedLines, saveExcludedLines } from '@/storage/excluded-lines';
+import { forgetTrips, loadTripNetwork, saveTripNetwork } from '@/storage/trips';
 import { forgetOneOff, keepOneOff, loadNetworkFor, loadOneOff, loadRecentPlaces, rememberPlaces, saveOneOff } from '@/storage/one-off';
 
 const storage = AsyncStorage as jest.Mocked<typeof AsyncStorage>;
@@ -25,25 +26,44 @@ const oneOff = network(['3'], { from: place('a'), to: place('b') });
 beforeEach(async () => {
   setLogSinks([]);
   forgetOneOff();
+  forgetTrips();
+  forgetExcludedLines();
   await AsyncStorage.clear();
   jest.clearAllMocks();
 });
 
 describe('the one-off trip', () => {
-  it('is remembered, and never touches the network of the commutes', async () => {
-    await saveNetwork(commute);
+  it('is remembered, and never touches the network of a saved trip', async () => {
+    await saveTripNetwork('jobb', commute);
     await saveOneOff(oneOff);
     forgetOneOff();
+    forgetTrips();
     expect(await loadOneOff()).toEqual(oneOff);
-    expect(await loadNetwork()).toEqual(commute);
+    expect(await loadTripNetwork('jobb')).toEqual(commute);
     expect(await loadNetworkFor('oneOff')).toEqual(oneOff);
-    expect(await loadNetworkFor('toWork')).toEqual(commute);
-    expect(await loadNetworkFor('fromWork')).toEqual(commute);
+    expect(await loadNetworkFor('toWork', 'jobb')).toEqual(commute);
+    expect(await loadNetworkFor('fromWork', 'jobb')).toEqual(commute);
+    // A saved trip is told by its id: with none, there is no network to search in.
+    expect(await loadNetworkFor('out')).toBeNull();
+    expect(await loadNetworkFor('out', 'en-annen')).toBeNull();
   });
 
-  it('is none until one is searched for, also when the commutes have a network', async () => {
-    await saveNetwork(commute);
+  it('is none until one is searched for, also when a saved trip has a network', async () => {
+    await saveTripNetwork('jobb', commute);
     expect(await loadNetworkFor('oneOff')).toBeNull();
+  });
+
+  it('is without the lines the traveller never wants, while what is stored has them', async () => {
+    const pattern = (line: string) => ({ id: line, line, lineId: `SKY:Line:${line}`, mode: 'bus', stops: ['a', 'b'], arrive: [0, 60], depart: [0, 60] });
+    const both = { ...oneOff, lines: ['3', '4'], patterns: [pattern('3'), pattern('4')] };
+    await saveOneOff(both);
+    await saveExcludedLines(['4']);
+    expect((await loadOneOff())?.lines).toEqual(['3']);
+    expect((await loadOneOff())?.patterns.map((one) => one.line)).toEqual(['3']);
+    // Shown twice, it is one and the same trip.
+    expect(await loadOneOff()).toBe(await loadOneOff());
+    await saveExcludedLines([]);
+    expect((await loadOneOff())?.lines).toEqual(['3', '4']);
   });
 
   it('is there although it cannot be written', async () => {

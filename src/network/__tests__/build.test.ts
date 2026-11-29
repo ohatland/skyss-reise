@@ -118,8 +118,8 @@ describe('buildNetwork', () => {
     const answers: Record<string, unknown> = {
       NetworkLines: {
         lines: [
-          { id: 'L1', publicCode: '410', transportMode: 'bus', journeyPatterns: [{ id: 'p1', quays: [place('home', 60.42), place('mid', 60.35), place('work', 60.283, 5.2424)] }] },
-          { id: 'L2', publicCode: '9', transportMode: 'bus', journeyPatterns: [{ id: 'p2', quays: [place('mid', 60.35), place('away', 60.47)] }] },
+          { id: 'SKY:Line:1', publicCode: '410', transportMode: 'bus', journeyPatterns: [{ id: 'p1', quays: [place('home', 60.42), place('mid', 60.35), place('work', 60.283, 5.2424)] }] },
+          { id: 'SKY:Line:2', publicCode: '9', transportMode: 'bus', journeyPatterns: [{ id: 'p2', quays: [place('mid', 60.35), place('away', 60.47)] }] },
         ],
       },
       NetworkJourneys: { lines: [{ journeyPatterns: [{ id: 'p1', serviceJourneysForDate: [{ id: 'j1' }] }, { id: 'p2', serviceJourneysForDate: [{ id: 'j2' }] }] }] },
@@ -155,7 +155,7 @@ describe('buildNetwork', () => {
     setLogSinks([{ event: (name, properties) => events.push({ name, properties }), error: jest.fn() }]);
     const passing = (id: string, time: string) => ({ quay: { stopPlace: { id } }, arrival: { time, dayOffset: 0 }, departure: { time, dayOffset: 0 } });
     const answers: Record<string, unknown> = {
-      NetworkLines: { lines: [{ id: 'L1', publicCode: '3', transportMode: 'bus', journeyPatterns: [{ id: 'p1', quays: [place('a', 60.42), place('b', 60.35)] }] }] },
+      NetworkLines: { lines: [{ id: 'SKY:Line:1', publicCode: '3', transportMode: 'bus', journeyPatterns: [{ id: 'p1', quays: [place('a', 60.42), place('b', 60.35)] }] }] },
       NetworkJourneys: { lines: [{ journeyPatterns: [{ id: 'p1', serviceJourneysForDate: [{ id: 'j1' }] }] }] },
       NetworkPassings: { j0: { passingTimes: [passing('a', '07:00:00'), passing('b', '07:10:00')] } },
       StopLocations: { stopPlaces: [{ id: 'a', name: 'Terminalen', latitude: 60.42, longitude: 5.2 }, { id: 'b', name: 'Torget', latitude: 60.35, longitude: 5.2 }] },
@@ -168,7 +168,7 @@ describe('buildNetwork', () => {
     const from = { id: 'parent', name: 'Terminalen', stopPlaceId: 'parent', coordinates: { latitude: 60.42, longitude: 5.2 } };
     const to = { id: '42', name: 'Torget 1', coordinates: { latitude: 60.351, longitude: 5.2 } };
 
-    const network = await buildNetwork({ entur: { fetchImpl }, now: new Date('2026-11-28T12:00:00+01:00'), ends: { from, to } });
+    const network = await buildNetwork({ entur: { fetchImpl }, now: new Date('2026-11-28T12:00:00+01:00'), ends: { from, to }, silent: true });
 
     expect(network.ends).toEqual({ from: { ...from, stopPlaceIds: ['a'] }, to });
     expect(network.lines).toEqual(['3']);
@@ -216,5 +216,69 @@ describe('resolveStop', () => {
 describe('sortLines', () => {
   it('sorts line codes numerically, with letter suffixes after the plain number', () => {
     expect(sortLines(['400', '23E', '50E', '23', '1', '410', '23'])).toEqual(['1', '23', '23E', '50E', '400', '410']);
+  });
+
+  describe('with the list of lines the traveller never wants', () => {
+    const passing = (id: string, time: string) => ({ quay: { stopPlace: { id } }, arrival: { time, dayOffset: 0 }, departure: { time, dayOffset: 0 } });
+    const line = (id: string, publicCode: string, pattern: string) => ({ id, publicCode, transportMode: 'bus', journeyPatterns: [{ id: pattern, quays: [place('a', 60.42), place('b', 60.35)] }] });
+    const from = { id: 'a', name: 'Terminalen', stopPlaceId: 'a', coordinates: { latitude: 60.42, longitude: 5.2 } };
+    const to = { id: 'b', name: 'Torget', stopPlaceId: 'b', coordinates: { latitude: 60.35, longitude: 5.2 } };
+    /** Entur with two bus lines of the ticket, and two airport coaches: one private, one Skyss runs. */
+    const entur = () => {
+      const asked: { operation: string; variables: Record<string, unknown> }[] = [];
+      const patterns = ['p3', 'p4', 'pc', 'ps'];
+      const answers: Record<string, unknown> = {
+        NetworkLines: { lines: [line('SKY:Line:3', '3', 'p3'), line('SKY:Line:4', '4', 'p4'), line('SKY:Line:FB59', 'FB59', 'ps')] },
+        NetworkNamedLines: { lines: [line('NWY:Line:x', 'FB50', 'pc'), line('SKY:Line:FB59', 'FB59', 'ps')] },
+        NetworkJourneys: { lines: [{ journeyPatterns: patterns.map((id) => ({ id, serviceJourneysForDate: [{ id: `j-${id}` }] })) }] },
+        StopLocations: { stopPlaces: [{ id: 'a', name: 'Terminalen', latitude: 60.42, longitude: 5.2 }, { id: 'b', name: 'Torget', latitude: 60.35, longitude: 5.2 }] },
+      };
+      const fetchImpl = (async (_url: string, init: { body: string }) => {
+        const body = JSON.parse(init.body) as { query: string; variables: Record<string, unknown> };
+        const operation = /query (\w+)/.exec(body.query)![1];
+        asked.push({ operation, variables: body.variables });
+        // Every journey takes ten minutes, whichever is asked for.
+        const data = operation === 'NetworkPassings' ? Object.fromEntries([...body.query.matchAll(/(j\d+): serviceJourney/g)].map((match) => [match[1], { passingTimes: [passing('a', '07:00:00'), passing('b', '07:10:00')] }])) : answers[operation];
+        return { ok: true, status: 200, json: async () => ({ data }) };
+      }) as unknown as typeof fetch;
+      return { asked, fetchImpl };
+    };
+    const now = new Date('2026-11-28T12:00:00+01:00');
+
+    it('leaves the airport coach out without asking for it, as before there was a list', async () => {
+      const { asked, fetchImpl } = entur();
+      const network = await buildNetwork({ entur: { fetchImpl }, now, ends: { from, to } });
+      expect(asked.map((one) => one.operation)).not.toContain('NetworkNamedLines');
+      // The airport coach Skyss runs is covered by the ticket, and is a line as any other.
+      expect(network.lines).toEqual(['3', '4', 'FB59']);
+      expect(network.excluded).toEqual(['Flybussen']);
+    });
+
+    it('fetches the airport coaches when the traveller has taken them off the list, each line once', async () => {
+      const { asked, fetchImpl } = entur();
+      const network = await buildNetwork({ entur: { fetchImpl }, now, ends: { from, to }, excluded: [] });
+      expect(asked.find((one) => one.operation === 'NetworkNamedLines')?.variables).toEqual({ name: 'Flybuss' });
+      expect(network.lines).toEqual(['3', '4', 'FB50', 'FB59']);
+      expect(network.patterns.map((pattern) => pattern.id).sort()).toEqual(['p3', 'p4', 'pc', 'ps']);
+      expect(network.excluded).toEqual([]);
+    });
+
+    it('leaves out a line that is on the list, before the lines that lead through are chosen', async () => {
+      const { fetchImpl } = entur();
+      const network = await buildNetwork({ entur: { fetchImpl }, now, ends: { from, to }, excluded: ['Flybussen', '4', 'FB59'] });
+      expect(network.lines).toEqual(['3']);
+      expect(network.excluded).toEqual(['Flybussen', '4', 'FB59']);
+    });
+
+    it('logs of a saved trip how much was built and how long it took, and neither its places nor its lines', async () => {
+      const events: { name: string; properties: LogProperties }[] = [];
+      setLogSinks([{ event: (name, properties) => events.push({ name, properties }), error: jest.fn() }]);
+      const { fetchImpl } = entur();
+      await buildNetwork({ entur: { fetchImpl }, now, ends: { from, to } });
+      const built = events.find((event) => event.name === 'network_built')!;
+      expect(Object.keys(built.properties).sort()).toEqual(['candidates', 'fastestFromWork', 'fastestToWork', 'lines', 'ms', 'patterns', 'stops']);
+      expect(built.properties).toMatchObject({ lines: 3, patterns: 3, stops: 2, fastestToWork: 600 });
+      expect(JSON.stringify(events)).not.toMatch(/Terminalen|Torget|FB59|60\.42/);
+    });
   });
 });
