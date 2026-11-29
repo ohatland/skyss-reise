@@ -36,8 +36,11 @@ export interface TripPlanState extends Known {
  *
  * What each plan leaves to remember is passed on to the next plan of the same
  * trip type, so that a card whose transfer was given up does not come and go.
+ *
+ * With `enabled` false nothing is fetched, for a screen that reads its
+ * vehicles from the route network instead.
  */
-export function useTripPlan(tripType: TripTypeId): TripPlanState {
+export function useTripPlan(tripType: TripTypeId, enabled = true): TripPlanState {
   const active = useActive();
   const [known, setKnown] = useState<Partial<Record<TripTypeId, Known>>>({});
   const [settled, setSettled] = useState<Partial<Record<TripTypeId, boolean>>>({});
@@ -76,14 +79,14 @@ export function useTripPlan(tripType: TripTypeId): TripPlanState {
   }, [tripType]);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || !enabled) return;
     refresh();
     const timer = setInterval(refresh, REFRESH_INTERVAL_MS);
     return () => {
       clearInterval(timer);
       controller.current?.abort();
     };
-  }, [active, refresh]);
+  }, [active, enabled, refresh]);
 
   const current = known[tripType] ?? NOTHING;
   return { ...current, loading: !settled[tripType], refresh };

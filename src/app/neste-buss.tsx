@@ -9,12 +9,15 @@ import { TripTypeSwitch } from '@/components/trip-type-switch';
 import { REFRESH_INTERVAL_MS } from '@/config';
 import { FontSize, Radius, Spacing } from '@/constants/theme';
 import { defaultTripType, labelsOnEveryCard } from '@/core/front-page';
+import { boardingOf } from '@/core/on-board';
 import { formatClock } from '@/core/time';
 import { useActive } from '@/hooks/use-active';
 import { useTheme } from '@/hooks/use-theme';
 import { log } from '@/logging/logger';
+import type { PlannedTrip } from '@/engine/trips';
 import type { TripTypeId } from '@/model/types';
 import { planInNetwork, type NetworkPlan } from '@/network/plan';
+import { onBoardStore } from '@/onboard/store';
 import { loadNetwork } from '@/storage/network';
 
 /**
@@ -63,6 +66,14 @@ export default function NextBusPreviewScreen() {
     };
   }, [active, look]);
 
+  /** The traveller is on the first vehicle of this card: on board starts, on the route network. */
+  const board = (trip: PlannedTrip) => {
+    const boarding = boardingOf(trip);
+    if (!boarding) return;
+    onBoardStore.start(tripType, boarding, new Date(), 'network');
+    router.push('/om-bord');
+  };
+
   const shown = plan?.tripType === tripType ? plan.trips : [];
   const hidden = plan?.tripType === tripType ? plan.hidden : [];
   const cards = showHidden ? [...shown, ...hidden] : shown;
@@ -81,8 +92,8 @@ export default function NextBusPreviewScreen() {
           }}
         />
         <Text style={[styles.label, { color: theme.textMuted }]}>
-          Ett kort per buss du kan gå på den neste timen, fra søk i rutenettet. Sanntid for bussene i kortene som vises. Et trykk
-          gjør ingenting ennå.
+          Ett kort per buss du kan gå på den neste timen, fra søk i rutenettet. Sanntid for bussene i kortene som vises. Trykk på
+          et kort når du er om bord på bussen.
         </Text>
 
         {state === 'noNetwork' && (
@@ -101,7 +112,9 @@ export default function NextBusPreviewScreen() {
         {state === 'ready' && shown.length === 0 && hidden.length === 0 && <Text style={[muted, styles.gap]}>Ingen reiser akkurat nå.</Text>}
 
         {shown.map((trip, index) => (
-          <TripCard now={plan?.at} key={trip.cardKey} trip={trip} best={index === 0} showLabels={index === 0 || everyCardLabelled} showColumnHeadings={index === 0} />
+          <Pressable key={trip.cardKey} onPress={() => board(trip)} accessibilityRole="button">
+            <TripCard now={plan?.at} trip={trip} best={index === 0} showLabels={index === 0 || everyCardLabelled} showColumnHeadings={index === 0} />
+          </Pressable>
         ))}
         {hidden.length > 0 && (
           <Pressable
@@ -113,7 +126,11 @@ export default function NextBusPreviewScreen() {
           </Pressable>
         )}
         {showHidden &&
-          hidden.map((trip) => <TripCard now={plan?.at} key={trip.cardKey} trip={trip} best={false} showLabels={everyCardLabelled} showColumnHeadings={false} />)}
+          hidden.map((trip) => (
+            <Pressable key={trip.cardKey} onPress={() => board(trip)} accessibilityRole="button">
+              <TripCard now={plan?.at} trip={trip} best={false} showLabels={everyCardLabelled} showColumnHeadings={false} />
+            </Pressable>
+          ))}
 
         {plan && plan.tripType === tripType && (
           <Text style={[styles.label, styles.gap, { color: theme.textMuted }]}>

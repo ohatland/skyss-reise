@@ -72,10 +72,11 @@ export function strandedAtStop(plan: Pick<OnBoardPlan, 'vehicle' | 'trips' | 'hi
  * What the screen says in place of cards when there are none, or null when
  * there are cards to show.
  */
-export function noCardsText(plan: Pick<OnBoardPlan, 'vehicle' | 'trips' | 'hidden'>): string | null {
+export function noCardsText(plan: Pick<OnBoardPlan, 'vehicle' | 'trips' | 'hidden' | 'engine'>): string | null {
   if (!plan.vehicle) return 'Fant ikke turen hos Entur.';
   if (plan.trips.length > 0 || plan.hidden.length > 0) return null;
-  if (plan.vehicle.gotOff) return `Ingen lagrede reiser videre fra ${plan.vehicle.gotOff.stop.name}.`;
+  // The search in the route network has no saved trips: there is then no way on at all.
+  if (plan.vehicle.gotOff) return `Ingen ${plan.engine === 'network' ? '' : 'lagrede '}reiser videre fra ${plan.vehicle.gotOff.stop.name}.`;
   return 'Ingen reiser videre akkurat nå.';
 }
 

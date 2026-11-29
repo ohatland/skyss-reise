@@ -259,7 +259,7 @@ function vehicleStop(call: JourneyCall, passed: boolean): VehicleStop {
 }
 
 /** The followed vehicle as the screen and the trip log need it. `onward` are the ways on that were found for it. */
-export function describeVehicle(followed: Followed, onward: OnwardPath[]): FollowedVehicle {
+export function describeVehicle(followed: Followed, onward: Pick<OnwardPath, 'alighting'>[]): FollowedVehicle {
   const { calls, boarding, gotOff, passed } = followed;
   const first = calls[boarding ?? 0];
   const stops = calls.map((call, index) => vehicleStop(call, passed[index]));

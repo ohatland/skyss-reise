@@ -1,0 +1,83 @@
+import { osloIso } from '@/core/oslo-time';
+import { BOARDING_AHEAD_SECONDS, type BoardingChoice, type BoardingStop } from '@/engine/boarding';
+import type { EnturQueryOptions } from '@/entur/client';
+import { timetableFor } from '@/network/plan';
+import { fetchExpected, withRealtime, type Expected } from '@/network/realtime';
+import { indexTimetable, momentAt, secondsInto, type SearchIndex } from '@/network/search';
+import type { Network } from '@/network/types';
+
+/** How long ago a vehicle may have left the stop and still be listed, as one the traveller may be on. */
+export const PASSED_SECONDS = 2 * 60;
+
+/** A vehicle that left this long ago by the timetable may be late and still to come: its forecast is asked for. */
+const LATE_SECONDS = 15 * 60;
+
+/**
+ * The vehicles a traveller who waits at a stop may board: every run in the
+ * network that leaves the stop, or one within a walk of it, from
+ * `passedSeconds` back to BOARDING_AHEAD_SECONDS ahead. One list per stop by
+ * name, the stop waited at first, and each vehicle once per stop.
+ */
+export function boardingInNetwork(index: SearchIndex, stopId: string, now: Date, passedSeconds = PASSED_SECONDS): BoardingStop[] {
+  const { date, stops, trips } = index.timetable;
+  const waiting = stops.indexOf(stopId);
+  if (waiting < 0) return [];
+  const nowSeconds = secondsInto(date, now);
+  const near = new Set([waiting, ...index.walks[waiting].map((walk) => walk.to)]);
+
+  // By name: a terminal is several stop places with one name, and to the traveller it is one stop.
+  const byName = new Map<string, BoardingStop>();
+  const listed = new Set<string>();
+  for (const stop of [waiting, ...near]) {
+    const { name } = index.stops[stop];
+    if (!byName.has(name)) byName.set(name, { stop: { id: index.stops[stop].id, name }, choices: [] });
+  }
+  for (const trip of trips) {
+    for (let position = 0; position < trip.stops.length - 1; position++) {
+      if (!near.has(trip.stops[position])) continue;
+      const leaves = trip.times[position];
+      if (leaves < nowSeconds - passedSeconds || leaves > nowSeconds + BOARDING_AHEAD_SECONDS) continue;
+      const at = index.stops[trip.stops[position]];
+      const key = `${trip.journeyId}|${at.name}`;
+      if (listed.has(key)) continue;
+      listed.add(key);
+      const choice: BoardingChoice = {
+        serviceJourneyId: trip.journeyId,
+        date,
+        line: trip.line,
+        destination: index.stops[trip.stops[trip.stops.length - 1]].name,
+        stop: { id: at.id, name: at.name },
+        platform: trip.platforms?.[position] ?? null,
+        aimed: momentAt(date, (trip.aimed ?? trip.times)[position]),
+        expected: momentAt(date, leaves),
+        passed: leaves < nowSeconds,
+      };
+      byName.get(at.name)!.choices.push(choice);
+    }
+  }
+  return [...byName.values()]
+    .map((one) => ({ ...one, choices: one.choices.sort((a, b) => new Date(a.expected).getTime() - new Date(b.expected).getTime() || a.line.localeCompare(b.line)) }))
+    .filter((one) => one.choices.length > 0);
+}
+
+/**
+ * The same against Entur: the day's timetable for the network, with the
+ * forecast for the vehicles that leave the stops in the time listed, and for
+ * those that by the timetable left up to a quarter of an hour ago and may be
+ * late. Lines that are not in the network are not listed. Throws when Entur
+ * cannot be reached.
+ */
+export async function fetchBoardingInNetwork(
+  network: Network,
+  stopId: string,
+  date: string,
+  now: Date = new Date(),
+  entur: EnturQueryOptions = {},
+): Promise<BoardingStop[]> {
+  const base = await timetableFor(network, date, entur);
+  const scheduled = boardingInNetwork(indexTimetable(base, network.stops, network.limits.transferWalkMetres), stopId, now, LATE_SECONDS);
+  const ids = [...new Set(scheduled.flatMap((stop) => stop.choices.map((choice) => choice.serviceJourneyId)))];
+  const midnight = new Date(osloIso(date, '00:00')).getTime();
+  const expected: Map<string, Expected> = ids.length ? await fetchExpected(ids, date, midnight, entur) : new Map();
+  return boardingInNetwork(indexTimetable(withRealtime(base, expected), network.stops, network.limits.transferWalkMetres), stopId, now);
+}

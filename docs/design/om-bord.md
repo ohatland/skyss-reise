@@ -158,6 +158,46 @@ Bygget 14. november 2026 etter skissen og reglene over (`src/app/om-bord.tsx`, t
 - **Går brukeren av på en holdeplass som ikke er med i de lagrede alternativene,** har appen ingen reiser videre derfra. Avgjort av brukeren 14. november 2026 da skjermen ble bygget, med svaret «Avslutt-knapp»: skjermen sier «Ingen lagrede reiser videre fra {holdeplass}.» og har knappen «Avslutt reisen», som avslutter reisen og går tilbake til forsiden. Reservesøk hos Entur kommer senere. *Ordlyden i teksten og på knappen er min.*
 - **Går brukeren tilbake til forsiden** (tilbakeknapp eller sveip), ligger økten fortsatt i minnet. Forsiden har da knappen «Tilbake til reisen» nederst, over knappen for det øverste kortet, så lenge reisen pågår. Avgjort av brukeren 15. november 2026 på spørsmålet «Skal jeg legge inn knappen «Tilbake til reisen» på forsiden?»: «Ja, legg inn». Et nytt trykk på et kort starter en ny reise og erstatter den som pågår. *Plasseringen og den svake bakgrunnen på knappen er min.*
 
+## Om bord på rutenettet (29. november 2026)
+
+Bygget på grenen `fase-4-om-bord-nett`. Reglene over står. Dette avsnittet sier hvordan de er overført til søket i rutenettet (`src/network/onboard.ts`, `src/network/follow.ts`), og hva som ble avgjort underveis. Bakgrunnen står i [plan.md](../plan.md), «Rutenettet».
+
+### Avgjort av brukeren
+
+- **Et kort er neste buss brukeren kan bytte til,** fra en holdeplass bussen han sitter på har foran seg, med veien videre som er tidligst fremme under. Det erstatter «ett kort per siste kjøretøy» over. Å bli sittende og gå fra en holdeplass innen rekkevidde av målet er også et kort.
+- **Kort som et annet kort slår, ligger bak «Vis flere».** Regelen «ingen kort skjules fordi et annet er bedre» gjaldt de lagrede alternativene. I rutenettet er nesten hver buss langs veien et kort; i prøven natt til 29. november ga linje 12 fra Bergen busstasjon 3 kort og 31 bak «Vis flere». Brukeren ble spurt hva som skal skje med kort et annet kort slår, og svarte: «Bak «Vis flere»». Et kort er slått når et annet lar brukeren gå på neste buss like sent eller senere og er fremme like tidlig eller tidligere. Som på forsiden slår et kort med et bytte under ett minutt ingen, og et kort der alle bytter er grønne slås ikke av et med et knapt bytte. Planen skjules aldri. *Min tilføyelse, sett i prøven:* mot kortet for å bli sittende regnes tidspunktet brukeren går av, ikke når neste buss går. Uten det sto «gå av på Lagunen og ta neste bybane, fremme et kvarter senere» som eget kort under «bli sittende».
+- **Lik overgangstid flere steder: første holdeplass.** Kan neste buss tas på flere holdeplasser foran, og overgangstiden er nøyaktig lik, sier kortet den første. Brukeren ble spurt og svarte: «Første holdeplass».
+
+### Slik reglene er overført
+
+- **Byttestedet velges av søket.** En buss som kan tas på flere holdeplasser foran, er ett kort. Den tas der brukeren er tidligst fremme, og blant holdeplassene som gir det, der overgangstiden er størst.
+- **Planen** er som før: tidligst fremme med minst ett minutt på alle bytter, ellers tidligst uten tapt bytte, ellers det første kortet. Den holdes med både kjøretøy og byttested til en annen reise er et helt minutt tidligere fremme eller et bytte i den faller under ett minutt.
+- **Planens kort viser planen.** Finnes det en raskere vei videre med samme neste buss, men med et bytte under ett minutt, ligger den bak kortet og vises ikke.
+- **Kort i rødt og minnet om oppgitte bytter** gjelder byttet til neste buss slik det står over: rødt til −3:00 når det har vært vist, og ikke tilbake før 0:00.
+- **Bytter lenger ut i reisen** tas av søket bare når prognosen sier de rekkes (0:00 eller bedre). Et slikt bytte som har vært vist på kortet og så blir tapt, blir stående i rødt til −3:00 med «Rekker du den ikke», og kortet går deretter over til neste vei videre. Et bytte lenger ut som første gang sees som tapt, vises ikke.
+- **«Rekker du den ikke: fremme HH:MM»** er for byttet til neste buss den tidligste ankomsten med en annen buss fra samme holdeplass eller en i gangavstand, eller til fots. For et bytte lenger ut er det veien søket finner uten det byttet.
+- **30-minuttersgrensen** står. Bak «Vis flere» ligger nå både kortene over 30 minutter etter planen og kortene et annet kort slår, sortert på ankomst.
+- **Gange** er som ellers i nettet: mellom to holdeplasser med ulikt navn er gangen en egen rad og trekkes fra; mellom to med samme navn regnes den ikke.
+
+### Valg gjort under byggingen
+
+*Ingen av disse er godkjent av brukeren.*
+
+- **Kort som ikke er planen, kan skifte byttested** fra en oppdatering til den neste, når overgangstiden blir størst et annet sted. Bare planen holder på sitt.
+- **En buss er et kort bare hvis den går innen 60 minutter** etter at brukeren er på holdeplassen, og søket ser tre timer fram.
+- **Hvilken motor som planlegger, følger av hvor om bord ble startet.** Et kort fra søket i nettet (forhåndsvisningen) gir nettet. Dagens forside gir de lagrede alternativene, som før, til forsiden er flyttet over. Økten husker det hele reisen.
+- **Velgeren «Gå om bord» mens brukeren venter** leser bussene fra rutetidene i nettet når reisen går på nettet: holdeplassen og dem i gangavstand, fra to minutter etter avgang til 30 minutter fram. Linjer som ikke er i nettet, er ikke med. Startet fra forsiden leser velgeren fortsatt de lagrede alternativene.
+- **Uten vei videre** sier skjermen «Ingen reiser videre fra {holdeplass}.» når reisen går på nettet, uten ordet «lagrede».
+- **Planen huskes ikke over øyeblikket der neste buss har gått** og ingen kort står igjen. Går brukeren da om bord, velges en ny plan. Slik er det også i dagens motor.
+
+### Sanntid
+
+Prognosen hentes for bussen brukeren er på, for bussene i kortene som vises, og for inntil 20 busser som etter rutetiden har gått før brukeren rekker dem, men ville vært rukket om de er opptil ti minutter forsinket. Alt annet står på rutetiden.
+
+- En buss i et kort bak «Vis flere» står på rutetiden til kortet kommer fram.
+- En buss som er mer enn ti minutter forsinket og etter rutetiden har gått, blir ikke funnet.
+- Rutetidene hentes for datoen bussen startet, så en reise som går over midnatt, holder seg til samme døgn.
+
 ### Ikke avgjort
 
 - **Hvor turrapporten lagres.**

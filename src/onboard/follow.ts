@@ -58,11 +58,19 @@ export type PlanReason = 'first' | 'held' | 'earlier' | 'failed';
 export interface PlanMemory extends TransferMemory {
   /** The active plan at the last look: its id, and its vehicles. Null when there was none. */
   held: { id: string; vehicles: VehicleRef[] } | null;
+  /**
+   * The trip each card showed at the last look, by the card's key. Kept by the
+   * search in the route network, so that a card holds on to a way on whose
+   * change further ahead is forecast as missed, as long as the rule lets it.
+   */
+  ways?: Record<string, string>;
 }
 
 /** The ways on from the vehicle the traveller is on, at one moment. */
 export interface OnBoardPlan {
   tripType: TripTypeId;
+  /** Set when the plan is from the search in the route network, and not from the saved alternatives. */
+  engine?: 'network';
   /** The moment the plan is for, ISO 8601. */
   at: string;
   /**
@@ -113,7 +121,7 @@ const shownMinute = (time: string) => Math.floor(ms(time) / 60_000);
  * on now. Once they have changed to the next vehicle of the plan, the plan is
  * what is left of it. Null when the vehicle is not one of the plan's.
  */
-function heldFrom(held: PlanMemory['held'], vehicle: VehicleRef): PlanMemory['held'] {
+export function heldFrom(held: PlanMemory['held'], vehicle: VehicleRef): PlanMemory['held'] {
   if (!held) return null;
   const index = held.vehicles.findIndex((one) => vehicleKey(one) === vehicleKey(vehicle));
   if (index < 0) return null;
@@ -270,7 +278,7 @@ const SILENT_AFTER_SECONDS = 60;
  * calls. Null when there is none, and for light rail and boat, which never
  * report.
  */
-async function reportingTwin(
+export async function reportingTwin(
   journey: JourneyCall[],
   now: Date,
   entur: PlanDeps['entur'],

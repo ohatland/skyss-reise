@@ -109,13 +109,15 @@ interface Via {
  * The way through that is there first when the traveller boards one given
  * vehicle at one of its stops: that vehicle is ridden, and from there the
  * search is free. A change takes at least `transferSeconds` after any walk.
- * Null when the vehicle leads to no way through.
+ * Null when the vehicle leads to no way through, or to none that is under way
+ * by `until`, where that is given.
  */
 export function earliestWith(
   index: SearchIndex,
   first: { trip: number; position: number },
   target: Map<number, number>,
   transferSeconds: number,
+  until = Infinity,
 ): { arrival: number; rides: FoundRide[]; walkSecondsAfter: number } | null {
   const trips = index.timetable.trips;
   const ready = new Map<number, number>();
@@ -133,7 +135,7 @@ export function earliestWith(
 
   let best = Infinity;
   let bestStop = -1;
-  for (let i = from; i < index.departs.length && index.departs[i] <= best; i++) {
+  for (let i = from; i < index.departs.length && index.departs[i] <= best && index.departs[i] <= until; i++) {
     const t = index.trip[i];
     const position = index.position[i];
     const trip = trips[t];

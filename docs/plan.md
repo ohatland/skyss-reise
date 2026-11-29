@@ -394,7 +394,38 @@ Første kjøring målte dagens motor på alle kort, også dem med bytter under e
 
 Kjente mangler i forhåndsvisningen: plattform og Enturs gangtid ved bytte vises ikke, siden nettet ikke har dem. En gange mellom to holdeplasser med samme navn står som «fra Bergen busstasjon til Bergen busstasjon». Rutetidene hentes for dagens dato, så en tur som startet før midnatt, er ikke med etter midnatt. «Rekker du den ikke», busser som nettopp har gått, og regelen om at kort blir stående, er ikke med.
 
-Ikke gjort: hastighet på telefonen (måles når brukeren åpner forhåndsvisningen), om bord på nettet (fase 4), og å la forsiden bruke søket.
+Ikke gjort: hastighet på telefonen (måles når brukeren åpner forhåndsvisningen), og å la forsiden bruke søket. Om bord på nettet kom i fase 4, se under.
+
+### Fase 4: status 29. november 2026
+
+Bygget, på grenen `fase-4-om-bord-nett`: om bord på rutenettet. Ikke committet. Hva som ble avgjort og valgt underveis, står i [design/om-bord.md](design/om-bord.md), «Om bord på rutenettet».
+
+- `src/network/onboard.ts`: `planOnBoardInNetwork`, ren logikk. Fra bussen brukeren er på, slik Entur følger den, gir den ett kort per buss han kan bytte til på en holdeplass foran, hvert med veien videre fra søket (`earliestWith`), og kortet for å bli sittende og gå. Byttestedet velges av søket. Planen, «hold på planen», røde kort med minnet om oppgitte bytter, «Rekker du den ikke» og 30-minuttersgrensen er overført fra `src/onboard/follow.ts`.
+- `src/network/follow.ts`: `followInNetwork` henter turen fra Entur, søker på rutetidene, henter prognosen for bussene i kortene som vises, og søker på nytt, to ganger.
+- `src/network/boarding.ts`: bussene som går fra holdeplassen brukeren venter på, for velgeren «Gå om bord».
+- Økten (`src/onboard/session.ts`) har fått et felt for hvilken motor som planlegger. Spørsmålene, «Jeg har gått av», ventetilstanden, turloggen og skjermen er de samme for begge motorene, siden planen har samme form.
+- Et trykk på et kort i forhåndsvisningen (`src/app/neste-buss.tsx`) starter om bord på nettet. Dagens forside starter fortsatt om bord på de lagrede alternativene.
+- Merket fra 27. november er en test (`src/network/__tests__/onboard.test.ts`): 410 mot Frieda Fasmer, en 23E som kan forlates tre steder, to 24 og én til gir fire kort, ett per neste buss, mot åtte før.
+
+Avgjort av brukeren underveis: kort som et annet kort slår, ligger bak «Vis flere», og ved lik overgangstid flere steder sier kortet den første holdeplassen.
+
+Sett i nettleseren natt til søndag 29. november ca. 00:55–01:15, 375 px bred, mot Entur, med busser som faktisk var underveis:
+
+- Om bord på linje 12 fra Bergen busstasjon (til jobb): 3 kort, ett per bybane fra Florida (01:06, 01:21, 01:36), og 31 bak «Vis flere». Kortene sto like over 22 oppdateringer, og planen ble holdt hele veien.
+- Da bussen var på Florida, kom «Gikk du av på Florida?». Ja ga «Du venter på Florida» med de samme tre bybanene.
+- «Gå om bord» listet det som går fra Florida og Nygård (bybanen begge veier og linje 12, med den som nettopp hadde passert). Valget av bybanen 01:06 ga «Du er på 1 mot Bergen lufthavn», og planen fulgte med.
+- «Jeg har gått av» etter Danmarks plass ga «Du venter på Danmarks plass» med neste bybane som plan.
+- På en bybane som var fremme på Bergen lufthavn 01:13, kom «Gikk du av på Bergen lufthavn?». Ja avsluttet reisen og gikk til forsiden.
+- En oppdatering tok 220–430 ms på utviklingsmaskinen (søk 55–130 ms, prognoser ca. 180 ms for 2–15 busser), med enkelte opp mot 760 ms. Den første etter at appen er lastet, tok 1,9 sekunder, siden rutetidene for døgnet da hentes.
+- Turloggen hadde hendelsene i rekkefølge: om bord, gått av, byttet.
+
+Prøven fant én feil, som er rettet: kort som går av tidligere enn kortet for å bli sittende og er fremme senere, ble ikke regnet som slått.
+
+Om bord ble startet rett i økten, ikke ved trykk på et kort: forhåndsvisningen hadde ingen kort om natten. Trykket er koblet og typesjekket, men ikke prøvd. Nettet ble bygget på nytt på port 8082, siden lagringen der er en annen enn på 8081.
+
+Ikke gjort og ikke prøvd: telefon, rushtid, en start fra et kort i forhåndsvisningen, «Er du på {linje} nå?» mot Entur (dekket av en test), og røde kort mot Entur (ingen bytter var knappe om natten). Dagens motor er ikke fjernet.
+
+Kjente mangler: forhåndsvisningen henter rutetidene for dagens dato, så etter midnatt finner den ikke nattens busser, som hører til døgnet før. Om bord har ikke den mangelen, siden rutetidene der følger datoen bussen startet. Plattform vises bare for busser som er slått opp hos Entur, og Enturs gangtid mellom plattformer er ikke med. I velgeren er «mot …» siste holdeplass på turen, ikke skiltet (linje 12 sto som «Mannsverk garasje», mens skiltet sa «Lægdene - Montana»).
 
 ### Ønsket 28. november 2026: bare den nye motoren, og reise fra A til B
 
@@ -402,7 +433,7 @@ Brukerens ord: «jeg vil også planlege en reise fra a til b, en "on off" reise,
 
 Forslag til rekkefølge, ikke godkjent:
 
-1. **Om bord på nettet** (fase 4 over). Må komme først: et trykk på et kort fra søket starter i dag om bord på de lagrede alternativene, som ikke kjenner bussene søket finner.
+1. **Om bord på nettet** (fase 4 over). Bygget 29. november 2026, se statusen over. Måtte komme først: et trykk på et kort fra søket starter i dag om bord på de lagrede alternativene, som ikke kjenner bussene søket finner.
 2. **Forsiden, velgeren og kartet over på nettet.** Forhåndsvisningen blir forsiden. Det som mangler der i dag, må med: busser som nettopp har passert, «Rekker du den ikke», regelen om at kort ikke forsvinner og kommer tilbake, og merket. Kartet kan ikke vise alle 94 linjene i nettet og må få et utvalg, for eksempel linjene i kortene som vises.
 3. **Reise fra A til B.** En skjerm der brukeren velger to holdeplasser eller adresser. Nettet bygges for det paret (`buildNetwork` tar allerede to vilkårlige steder; ca. seks sekunder) og søkes i som ellers.
 4. **Rydde bort dagens motor:** kartleggingen, alternativskjermene, «Bygg selv», de lagrede alternativene og motoren i `src/engine`.

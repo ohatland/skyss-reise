@@ -58,14 +58,13 @@ export function transfersThatMayBeCaught(memory: TransferMemory | null) {
   const removed = new Set(givenUp);
   const stillThere = new Set<string>();
 
-  const allow = (from: Ride, to: Ride, marginSeconds: number): boolean => {
+  const allowKey = (key: string, marginSeconds: number): boolean => {
     if (marginSeconds >= 0) {
-      if (removed.size) removed.delete(transferKey(from, from.alighting.stop.id, to, to.boarding.stop.id));
+      removed.delete(key);
       return true;
     }
     if (seen.size === 0 && givenUp.size === 0) return marginSeconds >= -MISSED_GRACE_SECONDS;
 
-    const key = transferKey(from, from.alighting.stop.id, to, to.boarding.stop.id);
     if (givenUp.has(key)) {
       stillThere.add(key);
       return false;
@@ -77,8 +76,13 @@ export function transfersThatMayBeCaught(memory: TransferMemory | null) {
     return false;
   };
 
+  const allow = (from: Ride, to: Ride, marginSeconds: number): boolean =>
+    allowKey(transferKey(from, from.alighting.stop.id, to, to.boarding.stop.id), marginSeconds);
+
   return {
     allow,
+    /** The same rule for a change given by its key, as `transferKey` makes it. */
+    allowKey,
     removed: (): string[] => [...removed].filter((key) => !givenUp.has(key) || stillThere.has(key)),
   };
 }

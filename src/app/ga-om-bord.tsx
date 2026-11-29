@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -8,6 +9,7 @@ import { boardingOfChoice, choiceDestination, choiceTimes, describeChoice, nextV
 import { defaultTripType } from '@/core/front-page';
 import { formatClock } from '@/core/time';
 import type { BoardingChoice } from '@/engine/boarding';
+import { useNetworkBoarding } from '@/hooks/use-network-boarding';
 import { useTheme } from '@/hooks/use-theme';
 import { useTripPlan } from '@/hooks/use-trip-plan';
 import type { TripTypeId } from '@/model/types';
@@ -24,11 +26,21 @@ export default function BoardingPickerScreen() {
   // With `stop`, the traveller waits at that stop in a trip that is going, and picks the vehicle they change to.
   const params = useLocalSearchParams<{ tripType?: TripTypeId; stop?: string }>();
   const tripType: TripTypeId = params.tripType === 'toWork' || params.tripType === 'fromWork' ? params.tripType : defaultTripType(new Date());
-  const { plan, noRoutes, failed, refresh } = useTripPlan(tripType);
   const waitingAt = typeof params.stop === 'string' && params.stop ? params.stop : null;
+  // A trip planned in the route network reads the vehicles at the stop from the network too. The saved alternatives are then not asked.
+  const [going] = useState(() => onBoardStore.get()?.session ?? null);
+  const inNetwork = waitingAt !== null && going?.engine === 'network' && going.following.gotOffAt ? going.following : null;
+  const saved = useTripPlan(tripType, inNetwork === null);
+  const found = useNetworkBoarding(inNetwork ? { stopId: inNetwork.gotOffAt!, date: inNetwork.date } : null);
+  const plan = inNetwork ? (found.stops ? { at: found.at! } : null) : saved.plan;
+  const { noRoutes, failed, refresh } = inNetwork ? { noRoutes: false, failed: found.failed, refresh: found.refresh } : saved;
   // Waiting at a stop, the buses from the stops the alternatives walk to from there are listed too.
-  const near = waitingAt ? (plan?.boardFrom[waitingAt] ?? [waitingAt]) : [];
-  const stops = waitingAt ? (plan?.boardingEverywhere ?? []).filter((one) => near.includes(one.stop.name)) : (plan?.boarding ?? []);
+  const near = waitingAt ? (saved.plan?.boardFrom[waitingAt] ?? [waitingAt]) : [];
+  const stops = inNetwork
+    ? (found.stops ?? [])
+    : waitingAt
+      ? (saved.plan?.boardingEverywhere ?? []).filter((one) => near.includes(one.stop.name))
+      : (saved.plan?.boarding ?? []);
 
   const board = (choice: BoardingChoice) => {
     // Waiting in a trip that is going, the trip goes on with the vehicle picked. Otherwise a new trip starts.

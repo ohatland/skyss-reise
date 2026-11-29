@@ -10,6 +10,7 @@ import {
   tripIsOver,
   type Answer,
   type Boarded,
+  type Engine,
   type NextVehicle,
   type OnBoardSession,
   type Question,
@@ -83,12 +84,15 @@ export function createOnBoardStore(look: Look = refresh) {
       return () => listeners.delete(listener);
     },
 
-    /** The traveller says they have boarded this vehicle. Replaces any trip before it. */
-    start(tripType: TripTypeId, boarded: Boarded & { line: string; destination: string }, now: Date = new Date()) {
+    /**
+     * The traveller says they have boarded this vehicle. Replaces any trip before it. The engine is that of
+     * where they said it: the route network for a card found by the search in it, otherwise the saved alternatives.
+     */
+    start(tripType: TripTypeId, boarded: Boarded & { line: string; destination: string }, now: Date = new Date(), engine: Engine = 'saved') {
       stopLooking();
       const { line, destination, ...vehicle } = boarded;
       set({
-        session: startSession(tripType, vehicle),
+        session: startSession(tripType, vehicle, engine),
         boarded: { line, destination },
         plan: null,
         question: null,

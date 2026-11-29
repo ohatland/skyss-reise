@@ -72,6 +72,7 @@ describe('starting on board', () => {
   it('has the vehicle and the stop where the traveller boarded, and nothing to ask', () => {
     expect(started).toEqual({
       tripType: 'fromWork',
+      engine: 'saved',
       following: { serviceJourneyId: 'journey:50E', date: '2026-11-16', boardedAt: birkelandsskiftet.id },
       expected: null,
       memory: null,

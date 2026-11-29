@@ -150,6 +150,10 @@ describe('without cards', () => {
     expect(noCardsText({ ...none, vehicle: vehicle(stopAt(mohlenpris)) })).toBe('Ingen lagrede reiser videre fra Møhlenpris.');
   });
 
+  it('does not call the trips saved when the plan is from the route network', () => {
+    expect(noCardsText({ ...none, engine: 'network', vehicle: vehicle(stopAt(mohlenpris)) })).toBe('Ingen reiser videre fra Møhlenpris.');
+  });
+
   it('says there is no trip on, on board', () => {
     expect(noCardsText({ ...none, vehicle: vehicle() })).toBe('Ingen reiser videre akkurat nå.');
   });
