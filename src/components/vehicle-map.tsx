@@ -128,7 +128,11 @@ function BusMarker({ vehicle, selected }: { vehicle: VehiclePosition; selected: 
         </Text>
       </View>
       <View style={[styles.disc, { backgroundColor: FILL[status] }, selected && styles.selected]}>
-        {degrees !== null && <View style={[styles.arrow, { transform: [{ rotate: `${degrees}deg` }] }]} />}
+        {degrees !== null && (
+          <View style={[styles.turn, { transform: [{ rotate: `${degrees}deg` }] }]}>
+            <View style={styles.arrow} />
+          </View>
+        )}
       </View>
     </View>
   );
@@ -148,11 +152,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // A white triangle pointing up, turned to the bearing. Lifted a little, so that it turns about its own middle.
+  // What is turned to the bearing: a square as large as the inside of the disc, which turns about the middle of the disc.
+  turn: { width: DISC_SIZE - 4, height: DISC_SIZE - 4, alignItems: 'center', justifyContent: 'center' },
+  // A white triangle pointing up. Its weight lies a third of the way up from its base, two points under the middle
+  // of its box, so the box is lifted by that much: the triangle then looks centred whichever way it is turned.
   arrow: {
     width: 0,
     height: 0,
-    marginBottom: 2,
+    marginBottom: 4,
     borderLeftWidth: 5.5,
     borderRightWidth: 5.5,
     borderBottomWidth: 12,
