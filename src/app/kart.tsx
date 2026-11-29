@@ -15,28 +15,52 @@ import { useVehicleMap } from '@/hooks/use-vehicle-map';
 
 /**
  * The map: where the buses on the lines of the front page's cards are now,
- * and how late each one is. The trip is the one the front page was on. A press on a bus shows its line, where it is headed and its delay.
+ * or every bus that reports when the traveller asks for all, and how late each one is. The trip is the one the front page was on. A press on a bus shows its line, where it is headed and its delay.
  * See docs/design/kart.md.
  */
 export default function MapScreen() {
   const theme = useTheme();
   const params = useLocalSearchParams<{ tripType?: string }>();
   const tripType = tripOfParam(params.tripType, new Date());
-  const { vehicles, stops, noNetwork, noLines, failed, at, refresh } = useVehicleMap(tripType);
+  const [everyBus, setEveryBus] = useState(false);
+  const { vehicles, stops, noNetwork, noLines, failed, at, refresh } = useVehicleMap(tripType, everyBus);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const shown = vehicles ?? [];
   const selected = shown.find((vehicle) => vehicle.vehicleId === selectedId) ?? null;
   // In the browser there is no map, and the buses are listed instead.
-  const listed = Platform.OS === 'web' ? [...shown].sort((a, b) => a.line.localeCompare(b.line, 'nb', { numeric: true })) : selected ? [selected] : [];
+  const web = Platform.OS === 'web';
+  const listed = web ? [...shown].sort((a, b) => a.line.localeCompare(b.line, 'nb', { numeric: true })) : [];
 
   const colour = (vehicle: VehiclePosition) => {
     const status = delayStatus(vehicle.delaySeconds);
     return status === 'good' ? theme.marginGood : status === 'tight' ? theme.marginTight : theme.marginMissed;
   };
 
+  const row = (vehicle: VehiclePosition, filled: boolean) => (
+    <View key={vehicle.vehicleId} style={[styles.row, { borderColor: theme.border }, filled && { backgroundColor: theme.background }]} accessible>
+      <Text style={[styles.line, { color: theme.text }]}>{vehicle.line}</Text>
+      <Text style={[styles.body, styles.destination, { color: theme.textSecondary }]} numberOfLines={filled ? 1 : undefined}>
+        {vehicle.destination}
+      </Text>
+      <Text style={[styles.delay, { color: colour(vehicle), fontWeight: theme.marginWeight }]}>{delayText(vehicle.delaySeconds)}</Text>
+    </View>
+  );
+
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
       <ScreenHeader title="Busser nå" />
+      <View style={styles.choice}>
+        {[false, true].map((every) => (
+          <Pressable
+            key={String(every)}
+            onPress={() => setEveryBus(every)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: everyBus === every }}
+            style={[styles.pill, { borderColor: theme.border }, everyBus === every && { backgroundColor: theme.cardHighlight }]}>
+            <Text style={[styles.body, { color: everyBus === every ? theme.text : theme.textSecondary }]}>{every ? 'Alle busser' : 'Mine linjer'}</Text>
+          </Pressable>
+        ))}
+      </View>
       {failed && (
         <Pressable onPress={refresh} accessibilityRole="button" style={styles.notice}>
           <Text style={[styles.label, { color: theme.textMuted }]}>
@@ -50,19 +74,19 @@ export default function MapScreen() {
         <Text style={[styles.body, styles.notice, { color: theme.textSecondary }]}>Ingen busser melder posisjon akkurat nå.</Text>
       )}
 
-      <View style={Platform.OS === 'web' ? undefined : styles.map}>
+      <View style={web ? undefined : styles.map}>
         <VehicleMap vehicles={shown} stops={stops} selectedId={selectedId} onSelect={setSelectedId} />
+        {/* The bus that is pressed, laid over the map: the map keeps its size, so it does not move when the row comes and goes. */}
+        {!web && selected && (
+          <View style={styles.sheet} pointerEvents="none">
+            {row(selected, true)}
+          </View>
+        )}
       </View>
 
       {listed.length > 0 && (
-        <ScrollView style={Platform.OS === 'web' ? styles.list : styles.sheet} contentContainerStyle={styles.rows}>
-          {listed.map((vehicle) => (
-            <View key={vehicle.vehicleId} style={[styles.row, { borderColor: theme.border }]} accessible>
-              <Text style={[styles.line, { color: theme.text }]}>{vehicle.line}</Text>
-              <Text style={[styles.body, styles.destination, { color: theme.textSecondary }]}>{vehicle.destination}</Text>
-              <Text style={[styles.delay, { color: colour(vehicle), fontWeight: theme.marginWeight }]}>{delayText(vehicle.delaySeconds)}</Text>
-            </View>
-          ))}
+        <ScrollView style={styles.list} contentContainerStyle={styles.rows}>
+          {listed.map((vehicle) => row(vehicle, false))}
         </ScrollView>
       )}
     </SafeAreaView>
@@ -76,7 +100,9 @@ const styles = StyleSheet.create({
   label: { fontSize: FontSize.label, lineHeight: 16 },
   notice: { paddingHorizontal: Spacing.four, paddingBottom: Spacing.two },
   list: { flex: 1 },
-  sheet: { flexGrow: 0 },
+  sheet: { position: 'absolute', left: Spacing.three, right: Spacing.three, bottom: Spacing.three },
+  choice: { flexDirection: 'row', columnGap: Spacing.two, paddingHorizontal: Spacing.four, paddingBottom: Spacing.two },
+  pill: { borderWidth: 1, borderRadius: Radius.card, paddingVertical: 6, paddingHorizontal: Spacing.three },
   rows: { paddingHorizontal: Spacing.four, paddingTop: Spacing.two, paddingBottom: Spacing.three, gap: Spacing.two },
   row: {
     flexDirection: 'row',

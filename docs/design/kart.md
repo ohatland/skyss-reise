@@ -70,3 +70,13 @@ Kartet er aldri sett på en telefon. Biblioteket (`react-native-maps`) er med i 
 - Uten rutenett står det «Rutenettet er ikke bygget ennå, så det er ingen linjer å vise.», og uten kort «Ingen reiser akkurat nå, så det er ingen linjer å vise.»
 
 Ikke sett på telefon. I nettleseren viste listen fire busser på 50E og 400 natt til 29. november.
+
+## Endret 29. november 2026: fast kart, hel merkelapp og alle busser
+
+Ønsket av brukeren: «det fulle navnet på bussen og om den er i rute eller ikke, gjør at kartet hopper opp og ned når den blir vist, unngå det, og label på teksten blir ofte bare 4... […] og jeg vil ha en mulighet for å se alle bussene».
+
+- **Kartet hopper ikke.** Raden om bussen som er trykket på, lå under kartet og tok plass fra det. Den ligger nå oppå kartet, nederst, så kartet har samme størrelse hele tiden.
+- **Merkelappen kuttes ikke.** Merkelappen henger utenfor markørens ramme på iPhone, og fikk der ingen bredde å skrive på. Bredden regnes nå fra teksten (`labelWidth`).
+- **«Mine linjer» og «Alle busser».** To valg over kartet. «Mine linjer» er som før: linjene og holdeplassene i kortene på forsiden. «Alle busser» viser alle Skyss-busser som har meldt posisjon de siste to minuttene, og alle holdeplassene i rutenettet. Bybanen og båtene melder ikke posisjon.
+
+Ikke prøvd på telefon da det ble skrevet.

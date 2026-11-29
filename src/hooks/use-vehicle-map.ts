@@ -46,9 +46,11 @@ export async function linesAndStops(tripType: TripId, signal?: AbortSignal, now:
 /**
  * Where the vehicles on the lines of the front page's cards are, fetched when
  * the screen comes into view and every MAP_REFRESH_INTERVAL_MS while it stays
- * in view with the app in the foreground.
+ * in view with the app in the foreground. With `everyBus`, every bus that
+ * reports is fetched, whatever its line, and every stop of the route network
+ * is shown.
  */
-export function useVehicleMap(tripType: TripId): VehicleMapState {
+export function useVehicleMap(tripType: TripId, everyBus = false): VehicleMapState {
   const active = useActive();
   const [state, setState] = useState<Omit<VehicleMapState, 'refresh'>>({ vehicles: null, stops: [], noNetwork: false, noLines: false, failed: false, at: null });
   const looking = useRef<AbortController | null>(null);
@@ -59,6 +61,13 @@ export function useVehicleMap(tripType: TripId): VehicleMapState {
     looking.current = current;
 
     (async () => {
+      if (everyBus) {
+        const [network, vehicles] = await Promise.all([loadNetworkFor(tripType), fetchVehiclePositions(null, { signal: current.signal })]);
+        if (current.signal.aborted) return;
+        setState({ vehicles, stops: network?.stops ?? [], noNetwork: false, noLines: false, failed: false, at: new Date().toISOString() });
+        log.event('map_refreshed', { vehicles: vehicles.length, lines: 0, everyBus: true });
+        return;
+      }
       const found = await linesAndStops(tripType, current.signal);
       if (current.signal.aborted) return;
       if (!found || found.lines.length === 0) {
@@ -74,7 +83,7 @@ export function useVehicleMap(tripType: TripId): VehicleMapState {
       log.error(error, { where: 'useVehicleMap' });
       setState((before) => ({ ...before, failed: true }));
     });
-  }, [tripType]);
+  }, [tripType, everyBus]);
 
   useEffect(() => {
     if (!active) return;

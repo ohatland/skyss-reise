@@ -49,16 +49,17 @@ export interface VehiclesResponse {
 }
 
 /**
- * The vehicles on the given lines that say where they are. One that lacks a
+ * The vehicles on the given lines that say where they are, or on every line
+ * when no lines are given. One that lacks a
  * position or a line is left out. Entur can list a vehicle twice, on the
  * journey it is finishing and the one it starts next: the latest report is kept.
  */
-export function toVehiclePositions(response: VehiclesResponse, lines: string[]): VehiclePosition[] {
-  const wanted = new Set(lines);
+export function toVehiclePositions(response: VehiclesResponse, lines: string[] | null): VehiclePosition[] {
+  const wanted = lines && new Set(lines);
   const found = response.vehicles.flatMap((vehicle): VehiclePosition[] => {
     const line = vehicle?.line?.publicCode;
     const { latitude, longitude } = vehicle?.location ?? {};
-    if (!vehicle || !line || !wanted.has(line) || typeof latitude !== 'number' || typeof longitude !== 'number') return [];
+    if (!vehicle || !line || (wanted && !wanted.has(line)) || typeof latitude !== 'number' || typeof longitude !== 'number') return [];
     // Entur answers 0,0 for a vehicle whose position is not known.
     if (latitude === 0 && longitude === 0) return [];
     return [
@@ -89,10 +90,11 @@ export function toVehiclePositions(response: VehiclesResponse, lines: string[]):
  * Where Skyss' vehicles on the given lines are now: those that reported
  * within the last two minutes. The service filters on one line at most, so
  * all of the operator's vehicles are fetched in one request and the lines
- * picked out here. The light rail and the boats do not report.
+ * picked out here. With null for the lines, all of them are given. The light
+ * rail and the boats do not report.
  */
-export async function fetchVehiclePositions(lines: string[], options: EnturQueryOptions = {}): Promise<VehiclePosition[]> {
-  if (lines.length === 0) return [];
+export async function fetchVehiclePositions(lines: string[] | null, options: EnturQueryOptions = {}): Promise<VehiclePosition[]> {
+  if (lines && lines.length === 0) return [];
   const response = await enturQuery<VehiclesResponse>(
     'vehicle_positions',
     VEHICLES_QUERY,

@@ -56,6 +56,10 @@ describe('toVehiclePositions', () => {
     };
     expect(toVehiclePositions(response, ['400']).map((v) => v.destination)).toEqual(['Ravnanger terminal']);
   });
+  it('gives every line when no lines are asked for', () => {
+    const found = toVehiclePositions({ vehicles: [vehicle('50E'), vehicle('3', { vehicleId: 'other' }), null] }, null);
+    expect(found.map((v) => v.line).sort()).toEqual(['3', '50E']);
+  });
 });
 
 describe('fetchVehiclePositions', () => {

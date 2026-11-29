@@ -95,8 +95,17 @@ export function VehicleMap({ vehicles, stops, selectedId, onSelect }: VehicleMap
 const DISC_SIZE = 26;
 const BOX_SIZE = 30;
 const LABEL_HEIGHT = 20;
-const LABEL_ROOM = Platform.OS === 'ios' ? 0 : 72;
+const LABEL_ROOM = Platform.OS === 'ios' ? 0 : 84;
 const BOX_WIDTH = BOX_SIZE + 2 * LABEL_ROOM;
+
+/**
+ * How wide the label is for its text. Given outright: the label hangs outside
+ * the frame of the marker, where it would otherwise get no room and be cut to
+ * "4…". Wide enough for bold digits and letters at the size of the label.
+ */
+export function labelWidth(text: string): number {
+  return Math.ceil(text.length * 7.2) + 16;
+}
 
 /** The delay in the label, light enough to read on the dark label. */
 const LABEL_DELAY: Record<MarginStatus, string> = { good: '#ffffff', tight: '#fac775', missed: '#f09595' };
@@ -112,8 +121,8 @@ function BusMarker({ vehicle, selected }: { vehicle: VehiclePosition; selected: 
   return (
     // Not collapsable: the map library sizes the marker by its first native view, which must be this one.
     <View style={styles.marker} collapsable={false}>
-      <View style={[styles.label, selected && styles.selected]}>
-        <Text style={styles.labelText} numberOfLines={1}>
+      <View style={[styles.label, { width: labelWidth(markerText(vehicle.line, vehicle.delaySeconds)) }, selected && styles.selected]}>
+        <Text style={styles.labelText} numberOfLines={1} ellipsizeMode="clip">
           {vehicle.line}
           {badge && <Text style={{ color: LABEL_DELAY[status] }}> {badge}</Text>}
         </Text>
@@ -157,7 +166,7 @@ const styles = StyleSheet.create({
     top: (BOX_SIZE - LABEL_HEIGHT) / 2,
     height: LABEL_HEIGHT,
     justifyContent: 'center',
-    paddingHorizontal: 6,
+    alignItems: 'center',
     borderRadius: 5,
     borderWidth: 1.5,
     borderColor: '#ffffff',
