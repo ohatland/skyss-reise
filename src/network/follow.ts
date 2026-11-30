@@ -1,4 +1,4 @@
-import { osloIso } from '@/core/oslo-time';
+import { osloMidnight } from '@/core/oslo-time';
 import type { EnturQueryOptions } from '@/entur/client';
 import { fetchJourneyCalls } from '@/entur/journey';
 import { log } from '@/logging/logger';
@@ -50,7 +50,7 @@ export async function followInNetwork(
   let forecastMs = Date.now() - fetching;
 
   const { target } = accessFor(network, tripType);
-  const midnight = new Date(osloIso(date, '00:00')).getTime();
+  const midnight = osloMidnight(date);
   const expected = new Map<string, Expected>();
   let searchMs = 0;
   let found: NetworkOnBoard | null = null;

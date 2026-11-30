@@ -1,4 +1,4 @@
-import { osloIso } from '@/core/oslo-time';
+import { osloMidnight } from '@/core/oslo-time';
 import { enturQuery, type EnturQueryOptions } from '@/entur/client';
 import type { Network } from '@/network/types';
 
@@ -140,7 +140,7 @@ export async function fetchTimetable(network: Network, date: string, options: En
 
 /** Seconds from midnight of one date to midnight of another, Norwegian time. A day, but for the two nights the clocks change. */
 export function secondsBetweenDates(from: string, to: string): number {
-  return (new Date(osloIso(to, '00:00')).getTime() - new Date(osloIso(from, '00:00')).getTime()) / 1000;
+  return (osloMidnight(to) - osloMidnight(from)) / 1000;
 }
 
 /**

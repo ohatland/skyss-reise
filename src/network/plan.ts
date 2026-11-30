@@ -1,4 +1,4 @@
-import { osloDate, osloIso } from '@/core/oslo-time';
+import { osloDate, osloMidnight } from '@/core/oslo-time';
 import type { EnturQueryOptions } from '@/entur/client';
 import type { BoardingStop } from '@/core/boarding';
 import type { TripCard } from '@/core/trips';
@@ -113,7 +113,7 @@ export async function planInNetwork(network: Network, tripType: TripId, now: Dat
   const timetableMs = Date.now() - started;
 
   const { origin, target, ends, fromPosition } = startOf(network, tripType, deps.position ?? null);
-  const midnight = new Date(osloIso(date, '00:00')).getTime();
+  const midnight = osloMidnight(date);
 
   let searchMs = 0;
   let forecastMs = 0;

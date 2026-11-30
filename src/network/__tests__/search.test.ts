@@ -1,4 +1,4 @@
-import { earliestWith, indexTimetable, momentAt, nextBusCards, secondsInto, worthShowing } from '@/network/search';
+import { earliestFinder, earliestWith, indexTimetable, momentAt, nextBusCards, secondsInto, worthShowing } from '@/network/search';
 import { addTrips, type Timetable } from '@/network/timetable';
 import type { NetworkStop } from '@/network/types';
 
@@ -147,5 +147,108 @@ describe('secondsInto and momentAt', () => {
   it('count from midnight in Norway', () => {
     expect(secondsInto('2026-11-30', new Date('2026-11-30T07:00:00+01:00'))).toBe(7 * 3600);
     expect(momentAt('2026-11-30', 7 * 3600)).toBe('2026-11-30T06:00:00.000Z');
+  });
+});
+
+describe('a change counted as less than no time', () => {
+  const places = [stop('home', 0), stop('b', 2), stop('c', 3), stop('work', 5)];
+  const [home, b, c, work] = [0, 1, 2, 3];
+  const run = (line: string, calls: [number, number][]) => ({ line, mode: 'bus', journeyId: line, stops: calls.map(([id]) => id), times: calls.map(([, time]) => time) });
+  const rides = (trips: ReturnType<typeof run>[], transferSeconds: number, where = places) =>
+    earliestWith(indexTimetable({ date: '2026-11-30', stops: where.map((one) => one.id), trips }, where, 300), { trip: 0, position: 0 }, new Map([[work, 0]]), transferSeconds)?.rides.map(
+      (ride) => `${ride.line} ${ride.from.id}>${ride.to.id}`,
+    );
+  // There half a minute after the vehicles at 07:20 have left.
+  const first = run('first', [[home, at('07:00')], [b, at('07:20') + 30]]);
+  const onward = run('onward', [[b, at('07:25')], [work, at('07:40')]]);
+
+  // On the morning of 30 November 2026 a vehicle was read as what had brought the traveller to the stop where it was
+  // itself boarded, and the search never ended.
+  it('does not come back, by a walk of no time, to where a vehicle was boarded before it was boarded', () => {
+    const terminal = [places[0], { ...places[b], name: 'B' }, { ...places[b], id: 'b2', name: 'B', longitude: 5.002 }, places[3]];
+    expect(rides([first, run('ring', [[b, at('07:20')], [c, at('07:20')]]), onward], -60, terminal)).toEqual(['first home>b', 'onward b>work']);
+  });
+
+  it('does not come back by one vehicle to where another was boarded before it was boarded', () => {
+    const there = run('there', [[b, at('07:20')], [c, at('07:20')]]);
+    const back = run('back', [[c, at('07:20')], [b, at('07:20')]]);
+    expect(rides([first, there, back, onward], -60)).toEqual(['first home>b', 'onward b>work']);
+  });
+
+  it('does not come back to another side of the terminal where it was boarded before it was boarded', () => {
+    const terminal = [places[0], { ...places[b], name: 'B' }, { ...places[b], id: 'b2', name: 'B', longitude: 5.002 }, places[3], places[2]];
+    const [b2, far] = [2, 4];
+    const there = run('there', [[b, at('07:20')], [far, at('07:20')]]);
+    const back = run('back', [[far, at('07:20')], [b2, at('07:20')]]);
+    const fromB2 = run('onward', [[b2, at('07:25')], [work, at('07:40')]]);
+    expect(rides([first, there, back, fromB2], -60, terminal)).toEqual(['first home>b', 'onward b2>work']);
+  });
+
+  it('still takes one that left within the minute', () => {
+    expect(rides([first, run('missed', [[b, at('07:19') + 40], [work, at('07:30')]]), onward], -60)).toEqual(['first home>b', 'missed b>work']);
+    expect(rides([first, run('missed', [[b, at('07:19') + 40], [work, at('07:30')]]), onward], 0)).toEqual(['first home>b', 'onward b>work']);
+  });
+
+  it('goes back to where the first vehicle was boarded when that is the way on', () => {
+    const out = run('out', [[home, at('07:00')], [b, at('07:10')]]);
+    const back = run('back', [[b, at('07:12')], [home, at('07:22')]]);
+    const direct = run('direct', [[home, at('07:25')], [work, at('07:45')]]);
+    for (const seconds of [60, 0, -60]) expect(rides([out, back, direct], seconds)).toEqual(['out home>b', 'back b>home', 'direct home>work']);
+  });
+
+  it('leaves nothing behind for the next search', () => {
+    const index = indexTimetable({ date: '2026-11-30', stops: places.map((one) => one.id), trips: [first, onward] }, places, 300);
+    const search = (trip: number) => earliestWith(index, { trip, position: 0 }, new Map([[work, 0]]), 0);
+    const alone = search(1);
+    expect(search(0)?.rides).toHaveLength(2);
+    expect(search(1)).toEqual(alone);
+    expect(earliestWith(index, { trip: 0, position: 0 }, new Map([[c, 0]]), 0)).toBeNull();
+    expect(search(1)).toEqual(alone);
+  });
+});
+
+describe('earliestFinder', () => {
+  // Numbers that look random and are the same every time.
+  const numbers = (seed: number) => () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+
+  /** Short runs between a few stops close in time, so that changes are tight, missed by a little, and lead out and back. */
+  const network = (random: () => number) => {
+    const places = Array.from({ length: 9 }, (_, i) => ({ ...stop(`s${i}`, Math.floor(i / 2), (i % 2) * 0.002), name: i < 4 ? `terminal ${Math.floor(i / 2)}` : `s${i}` }));
+    const trips = Array.from({ length: 45 }, (_, t) => {
+      const ids: number[] = [];
+      while (ids.length < 2 + Math.floor(random() * 4)) {
+        const next = Math.floor(random() * places.length);
+        if (next !== ids[ids.length - 1]) ids.push(next);
+      }
+      let time = at('07:00') + Math.floor(random() * 60) * 30;
+      const times = ids.map(() => (time += Math.floor(random() * 4) * 20));
+      return { line: `${t}`, mode: 'bus', journeyId: `${t}`, stops: ids, times };
+    });
+    return indexTimetable({ date: '2026-11-30', stops: places.map((one) => one.id), trips }, places, 300);
+  };
+
+  it('finds the same ways as a search for one vehicle at a time', () => {
+    const random = numbers(3);
+    let ways = 0;
+    for (let round = 0; round < 60; round++) {
+      const index = network(random);
+      const target = new Map([
+        [8, 0],
+        [5, 90],
+      ]);
+      const until = at('07:00') + 1500;
+      const find = earliestFinder(index, target, until);
+      index.timetable.trips.forEach((run, t) => {
+        for (let position = 0; position < run.stops.length - 1; position++) {
+          for (const seconds of [0, 60, -60]) {
+            const found = find({ trip: t, position }, seconds);
+            expect(found).toEqual(earliestWith(index, { trip: t, position }, target, seconds, until));
+            if (found && found.rides.length > 1) ways += 1;
+          }
+        }
+      });
+    }
+    // Not for want of ways with changes to compare.
+    expect(ways).toBeGreaterThan(1000);
   });
 });

@@ -1,4 +1,5 @@
-import { osloIso } from '@/core/oslo-time';
+import { osloMidnight } from '@/core/oslo-time';
+import { boundsTo, type Bounds } from '@/network/bounds';
 import { walkLinks } from '@/network/geometry';
 import type { Timetable, TimetableTrip } from '@/network/timetable';
 import type { Access, NetworkStop } from '@/network/types';
@@ -16,8 +17,23 @@ export interface SearchIndex {
   arrives: Float64Array;
   trip: Int32Array;
   position: Int32Array;
+  /** The stop it leaves from and the one it goes to. */
+  from: Int32Array;
+  to: Int32Array;
   /** Per stop index, the stops within walking distance. */
   walks: { to: number; seconds: number }[][];
+  /** What a search writes down as it goes, kept from one search to the next: on board there are hundreds at a look, on a phone. */
+  scratch: Scratch;
+}
+
+/** Empty between searches. */
+interface Scratch {
+  /** Per stop, when the traveller is there. Infinity where they have not come. */
+  there: Float64Array;
+  /** Per stop, what brought them there. */
+  via: (Via | undefined)[];
+  /** Per trip, how it was boarded. */
+  boarded: (Boarded | undefined)[];
 }
 
 export function indexTimetable(timetable: Timetable, stops: NetworkStop[], transferWalkMetres: number): SearchIndex {
@@ -36,13 +52,22 @@ export function indexTimetable(timetable: Timetable, stops: NetworkStop[], trans
     arrives: new Float64Array(count),
     trip: new Int32Array(count),
     position: new Int32Array(count),
+    from: new Int32Array(count),
+    to: new Int32Array(count),
     walks: [],
+    scratch: {
+      there: new Float64Array(timetable.stops.length).fill(Infinity),
+      via: new Array<Via | undefined>(timetable.stops.length).fill(undefined),
+      boarded: new Array<Boarded | undefined>(timetable.trips.length).fill(undefined),
+    },
   };
   order.forEach((connection, i) => {
     index.departs[i] = connection.departs;
     index.arrives[i] = timetable.trips[connection.trip].times[connection.position + 1];
     index.trip[i] = connection.trip;
     index.position[i] = connection.position;
+    index.from[i] = timetable.trips[connection.trip].stops[connection.position];
+    index.to[i] = timetable.trips[connection.trip].stops[connection.position + 1];
   });
 
   const indexOf = new Map(timetable.stops.map((id, i) => [id, i]));
@@ -139,6 +164,26 @@ interface Via {
   off: number;
   /** The walk from where it was left to this stop. */
   walkSeconds: number;
+  /**
+   * What brought the traveller to where the trip was boarded, as it was when
+   * it was boarded. Null for the first vehicle. A vehicle is boarded once, so
+   * following these back always ends at the first.
+   */
+  before: Via | null;
+}
+
+/** How a trip was boarded: the position in it, when the traveller was there to board it, and what brought them. */
+interface Boarded {
+  on: number;
+  there: number;
+  before: Via | null;
+}
+
+/** A way through, as the search finds it: the vehicles, when the traveller is there, and the walk from the last stop. */
+export interface FoundWay {
+  arrival: number;
+  rides: FoundRide[];
+  walkSecondsAfter: number;
 }
 
 /**
@@ -154,77 +199,196 @@ export function earliestWith(
   target: Map<number, number>,
   transferSeconds: number,
   until = Infinity,
-): { arrival: number; rides: FoundRide[]; walkSecondsAfter: number } | null {
-  const trips = index.timetable.trips;
-  const ready = new Map<number, number>();
-  const via = new Map<number, Via>();
-  const boarded = new Map<number, number>([[first.trip, first.position]]);
-  const start = trips[first.trip].times[first.position];
+): FoundWay | null {
+  return searchFrom(index, first, target, transferSeconds, until, null);
+}
 
-  let from = 0;
-  let to = index.departs.length;
-  while (from < to) {
-    const middle = (from + to) >> 1;
-    if (index.departs[middle] < start) from = middle + 1;
-    else to = middle;
+/**
+ * `earliestWith`, for many vehicles to one target: the same answers, in far
+ * less time. How soon the traveller can be there from each connection is found
+ * first, in one pass for each least time for a change. A search then looks at
+ * the connections that are there as soon as its own vehicle can be, and no others.
+ */
+export function earliestFinder(index: SearchIndex, target: Map<number, number>, until: number) {
+  const known = new Map<number, Bounds>();
+  return (first: { trip: number; position: number }, transferSeconds: number): FoundWay | null => {
+    let bounds = known.get(transferSeconds);
+    if (!bounds) known.set(transferSeconds, (bounds = boundsTo(index, target, transferSeconds, until)));
+    const arrival = bounds.soonest[bounds.connectionOf(first.trip, first.position)];
+    if (arrival === Infinity) return null;
+    const found = searchFrom(index, first, target, transferSeconds, until, { bounds, arrival });
+    // A connection left out leads nowhere as soon as this, so it can have no part in a way that is. With less than no
+    // time for a change the bound is sooner than some ways can be: what was left out may then matter.
+    return found && found.arrival <= arrival ? found : searchFrom(index, first, target, transferSeconds, until, null);
+  };
+}
+
+function searchFrom(
+  index: SearchIndex,
+  first: { trip: number; position: number },
+  target: Map<number, number>,
+  transferSeconds: number,
+  until: number,
+  within: { bounds: Bounds; arrival: number } | null,
+): FoundWay | null {
+  const trips = index.timetable.trips;
+  const { departs } = index;
+  const { there, via, boarded } = index.scratch;
+  const stopsReached: number[] = [];
+  const tripsBoarded: number[] = [first.trip];
+  boarded[first.trip] = { on: first.position, there: -Infinity, before: null };
+
+  const queue = within && connectionQueue(within.bounds, within.arrival, departs);
+
+  /** Writes down a way to a stop that is there sooner than those before it. The caller has checked that it is. */
+  const reach = (stop: number, at: number, i: number, trip: number, off: number, walkSeconds: number, ride: Boarded) => {
+    if (via[stop] === undefined) stopsReached.push(stop);
+    queue?.fromStop(stop, i, at + transferSeconds);
+    there[stop] = at;
+    via[stop] = { trip, on: ride.on, off, walkSeconds, before: ride.before };
+  };
+
+  const start = trips[first.trip].times[first.position];
+  let low = 0;
+  let high = departs.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (departs[middle] < start) low = middle + 1;
+    else high = middle;
   }
 
   let best = Infinity;
-  let bestStop = -1;
-  for (let i = from; i < index.departs.length && index.departs[i] <= best && index.departs[i] <= until; i++) {
+  let last: Via | null = null;
+  let i = queue ? queue.start(first.trip, first.position) : low;
+  for (; i >= 0 && i < departs.length; i = queue ? queue.next() : i + 1) {
+    const leaves = departs[i];
+    if (!(leaves <= best && leaves <= until)) break;
     const t = index.trip[i];
     const position = index.position[i];
-    const trip = trips[t];
-    let on = boarded.get(t);
-    if (on === undefined) {
-      const at = ready.get(trip.stops[position]);
-      if (at === undefined || at > index.departs[i]) continue;
-      on = position;
-      boarded.set(t, on);
-    } else if (position < on) continue;
+    let ride = boarded[t];
+    if (ride === undefined) {
+      const from = index.from[i];
+      if (!(there[from] + transferSeconds <= leaves)) continue;
+      const before = via[from];
+      if (before === undefined) continue;
+      ride = { on: position, there: there[from], before };
+      boarded[t] = ride;
+      tripsBoarded.push(t);
+    } else if (position < ride.on) continue;
 
-    const stop = trip.stops[position + 1];
+    queue?.stayOn(t, position, i);
+
+    const stop = index.to[i];
     const arrives = index.arrives[i];
-    if (arrives + transferSeconds < (ready.get(stop) ?? Infinity)) {
-      ready.set(stop, arrives + transferSeconds);
-      via.set(stop, { trip: t, on, off: position + 1, walkSeconds: 0 });
-    }
-    for (const walk of index.walks[stop]) {
-      if (arrives + walk.seconds + transferSeconds < (ready.get(walk.to) ?? Infinity)) {
-        ready.set(walk.to, arrives + walk.seconds + transferSeconds);
-        via.set(walk.to, { trip: t, on, off: position + 1, walkSeconds: walk.seconds });
-      }
-    }
+    // A vehicle that is boarded though it left before the traveller was there, by less than no time for the change,
+    // does not take them back in time: they are nowhere sooner than they were there to board it. Counted otherwise,
+    // a ride out and back would bring them to a stop before they came to it.
+    const at = arrives > ride.there ? arrives : ride.there;
+    if (at < there[stop]) reach(stop, at, i, t, position + 1, 0, ride);
+    for (const walk of index.walks[stop]) if (at + walk.seconds < there[walk.to]) reach(walk.to, at + walk.seconds, i, t, position + 1, walk.seconds, ride);
+
     const walkHome = target.get(stop);
     if (walkHome !== undefined && arrives + walkHome < best) {
       best = arrives + walkHome;
-      bestStop = stop;
       // The way to the target stop is this very ride, whatever got there ready to board sooner.
-      via.set(-1, { trip: t, on, off: position + 1, walkSeconds: 0 });
+      last = { trip: t, on: ride.on, off: position + 1, walkSeconds: 0, before: ride.before };
     }
   }
-  if (bestStop === -1) return null;
 
-  // Back from the target: each stop tells which vehicle brought the traveller there, and where it was boarded.
-  const legs: Via[] = [];
-  let step = via.get(-1)!;
-  for (;;) {
-    legs.unshift(step);
-    if (step.trip === first.trip) break;
-    const before = via.get(trips[step.trip].stops[step.on]);
-    if (!before) return null;
-    step = before;
+  for (const stop of stopsReached) {
+    there[stop] = Infinity;
+    via[stop] = undefined;
   }
+  for (const t of tripsBoarded) boarded[t] = undefined;
+  if (last === null) return null;
 
-  const rides: FoundRide[] = legs.map((leg, k) => {
-    const trip: TimetableTrip = trips[leg.trip];
-    const on = k === 0 ? first.position : leg.on;
+  // Back from the target: each vehicle tells which one brought the traveller to it.
+  const legs: Via[] = [];
+  for (let step: Via | null = last; step; step = step.before) legs.unshift(step);
+
+  const rides = legs.map((leg, k) => {
     const previous = k > 0 ? legs[k - 1] : null;
-    // The walk to this vehicle is the one recorded on the way to the stop where it is boarded.
-    const walkBefore = previous ? (via.get(trip.stops[on])?.walkSeconds ?? 0) : 0;
-    return rideOf(index, leg.trip, on, leg.off, previous ? { arrives: trips[previous.trip].times[previous.off], walkSeconds: walkBefore } : null);
+    return rideOf(index, leg.trip, leg.on, leg.off, previous && { arrives: trips[previous.trip].times[previous.off], walkSeconds: previous.walkSeconds });
   });
-  return { arrival: best, rides, walkSecondsAfter: target.get(bestStop)! };
+  return { arrival: best, rides, walkSecondsAfter: target.get(trips[last.trip].stops[last.off])! };
+}
+
+/**
+ * The connections a search within the bounds may need, in the order they
+ * leave: those of the vehicles boarded, and those from the stops reached, as
+ * far as they can be there by `arrival`. Connections are numbered in the order
+ * they leave, so the lowest number is the next.
+ */
+function connectionQueue(bounds: Bounds, arrival: number, departs: Float64Array) {
+  const { soonest, stopStarts, stopConnections } = bounds;
+  const heap: number[] = [];
+  const queuedFrom = new Map<number, number>();
+  let last = -1;
+
+  const push = (connection: number) => {
+    let k = heap.length;
+    heap.push(connection);
+    while (k > 0) {
+      const parent = (k - 1) >> 1;
+      if (heap[parent] <= connection) break;
+      heap[k] = heap[parent];
+      k = parent;
+    }
+    heap[k] = connection;
+  };
+  const pop = (): number => {
+    const top = heap[0];
+    const moved = heap.pop()!;
+    const size = heap.length;
+    if (size === 0) return top;
+    let k = 0;
+    for (;;) {
+      let child = 2 * k + 1;
+      if (child >= size) break;
+      if (child + 1 < size && heap[child + 1] < heap[child]) child += 1;
+      if (heap[child] >= moved) break;
+      heap[k] = heap[child];
+      k = child;
+    }
+    heap[k] = moved;
+    return top;
+  };
+
+  return {
+    start: (trip: number, position: number): number => (last = bounds.connectionOf(trip, position)),
+    /** The next connection, or -1 when there are no more. One that is in the queue twice is given once. */
+    next(): number {
+      while (heap.length > 0) {
+        const connection = pop();
+        if (connection !== last) return (last = connection);
+      }
+      return -1;
+    },
+    /** The vehicle goes on from where this connection takes it. */
+    stayOn(trip: number, position: number, connection: number) {
+      const next = bounds.connectionOf(trip, position + 1);
+      if (next > connection && soonest[next] <= arrival) push(next);
+    },
+    /** The stop is reached by this connection: those that leave it after that connection, at `from` or later. */
+    fromStop(stop: number, connection: number, from: number) {
+      const end = stopStarts[stop + 1];
+      let low = stopStarts[stop];
+      let high = end;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (stopConnections[middle] <= connection || departs[stopConnections[middle]] < from) low = middle + 1;
+        else high = middle;
+      }
+      // From where those queued when the stop was reached before begin, they are in the queue already.
+      const until = queuedFrom.get(stop) ?? end;
+      for (let k = low; k < until; k++) {
+        const next = stopConnections[k];
+        if (departs[next] > arrival) break;
+        if (soonest[next] <= arrival) push(next);
+      }
+      if (low < until) queuedFrom.set(stop, low);
+    },
+  };
 }
 
 /** Where one vehicle is boarded: the position in its run, when the traveller must leave the address for it, and the walk there. */
@@ -319,10 +483,10 @@ export function worthShowing(cards: NextBusCard[]): { shown: NextBusCard[]; hidd
 
 /** Seconds from midnight, Norwegian time, of the timetable's date to the moment given. */
 export function secondsInto(date: string, now: Date): number {
-  return (now.getTime() - new Date(osloIso(date, '00:00')).getTime()) / 1000;
+  return (now.getTime() - osloMidnight(date)) / 1000;
 }
 
 /** The moment that is so many seconds from midnight of the date, ISO 8601. */
 export function momentAt(date: string, seconds: number): string {
-  return new Date(new Date(osloIso(date, '00:00')).getTime() + seconds * 1000).toISOString();
+  return new Date(osloMidnight(date) + seconds * 1000).toISOString();
 }

@@ -59,6 +59,22 @@ export function osloIso(date: string, time: string): string {
   return `${date}T${pad(hour)}:${pad(minute)}:00${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
 }
 
+const midnights = new Map<string, number>();
+
+/**
+ * The moment of midnight, Norwegian time, of a date. Kept once found, one
+ * number per date: it is asked for at every time on every card, and finding it
+ * is slow on a phone.
+ */
+export function osloMidnight(date: string): number {
+  let found = midnights.get(date);
+  if (found === undefined) {
+    found = new Date(osloIso(date, '00:00')).getTime();
+    midnights.set(date, found);
+  }
+  return found;
+}
+
 /** The first weekday after `now`, as a Norwegian calendar date (YYYY-MM-DD). */
 export function nextWeekday(now: Date): string {
   let candidate = new Date(now.getTime());

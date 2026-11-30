@@ -1,4 +1,4 @@
-import { osloIso } from '@/core/oslo-time';
+import { osloMidnight } from '@/core/oslo-time';
 import { BOARDING_AHEAD_SECONDS, type BoardingChoice, type BoardingStop } from '@/core/boarding';
 import type { EnturQueryOptions } from '@/entur/client';
 import { timetableFor } from '@/network/plan';
@@ -84,7 +84,7 @@ export async function fetchBoardingInNetwork(
   const listed = new Set(scheduled.flatMap((stop) => stop.choices.map((choice) => choice.serviceJourneyId)));
   const runs = new Set(base.trips.filter((trip) => listed.has(trip.journeyId)).map(runKey));
   const ids = [...new Set(base.trips.filter((trip) => runs.has(runKey(trip))).map((trip) => trip.journeyId))];
-  const midnight = new Date(osloIso(date, '00:00')).getTime();
+  const midnight = osloMidnight(date);
   const expected: Map<string, Expected> = ids.length ? await fetchExpected(ids, date, midnight, entur) : new Map();
   return boardingInNetwork(indexTimetable(withRealtime(base, expected), network.stops, network.limits.transferWalkMetres), stopId, now);
 }

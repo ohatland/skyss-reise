@@ -4,7 +4,7 @@ import { holdsWithMargin, isComfortable, rankTrips, type PlannedTrip, type RideR
 import type { JourneyCall } from '@/entur/journey';
 import type { TripEnds, TripId } from '@/model/types';
 import { toTripCard } from '@/network/cards';
-import { earliestWith, headingOf, momentAt, secondsInto, type FoundRide, type SearchIndex } from '@/network/search';
+import { earliestFinder, headingOf, momentAt, secondsInto, type FoundRide, type SearchIndex } from '@/network/search';
 import { oneOfEachRun } from '@/network/timetable';
 import type { Access, NetworkStop } from '@/network/types';
 import { cardsAroundPlan, heldFrom, type OnBoardPlan, type PlanMemory, type PlanReason } from '@/onboard/follow';
@@ -246,6 +246,7 @@ export function planOnBoardInNetwork(input: NetworkOnBoardInput): NetworkOnBoard
   // The way on from a vehicle boarded at a position, and where that vehicle is then left. With the least time for
   // a change asked for, the way found without it is the answer when every change of it has that time.
   const until = nowSeconds + SEARCH_AHEAD_SECONDS;
+  const earliest = earliestFinder(index, target, until);
   const searched = new Map<string, (Way & { off: number }) | null>();
   const search = (t: number, position: number, transferSeconds: number): (Way & { off: number }) | null => {
     const key = `${t}|${position}|${transferSeconds}`;
@@ -255,7 +256,7 @@ export function planOnBoardInNetwork(input: NetworkOnBoardInput): NetworkOnBoard
     const loose = transferSeconds > 0 ? search(t, position, 0) : null;
     if (loose && loose.rides.every((ride, k) => k === 0 || ride.marginSeconds! >= transferSeconds)) found = loose;
     else if (transferSeconds <= 0 || loose) {
-      const way = earliestWith(index, { trip: t, position }, target, transferSeconds, until);
+      const way = earliest({ trip: t, position }, transferSeconds);
       if (way) {
         const off = trips[t].stops.indexOf(stopIndex.get(way.rides[0].to.id)!, position + 1);
         found = { ...way, off: off < 0 ? Infinity : off };
