@@ -1,10 +1,9 @@
-import { osloMidnight } from '@/core/oslo-time';
 import { BOARDING_AHEAD_SECONDS, type BoardingChoice, type BoardingStop } from '@/core/boarding';
 import type { EnturQueryOptions } from '@/entur/client';
 import { timetableFor } from '@/network/plan';
-import { fetchExpected, withRealtime, type Expected } from '@/network/realtime';
+import { fetchExpectedOf, withRealtime, type Expected } from '@/network/realtime';
 import { headingOf, indexTimetable, momentAt, secondsInto, type SearchIndex } from '@/network/search';
-import { oneOfEachRun, runKey } from '@/network/timetable';
+import { oneOfEachRun, runKey, type Timetable, type TimetableTrip } from '@/network/timetable';
 import type { Network } from '@/network/types';
 
 /** How long ago a vehicle may have left the stop and still be listed, as one the traveller may be on. */
@@ -12,6 +11,44 @@ export const PASSED_SECONDS = 2 * 60;
 
 /** A vehicle that left this long ago by the timetable may be late and still to come: its forecast is asked for. */
 const LATE_SECONDS = 15 * 60;
+
+/** A vehicle to pick: one run, boarded at a position of it. */
+export function choiceAt(index: Pick<SearchIndex, 'timetable' | 'stops'>, trip: TimetableTrip, position: number, nowSeconds: number): BoardingChoice {
+  const { date } = index.timetable;
+  const at = index.stops[trip.stops[position]];
+  const leaves = trip.times[position];
+  return {
+    serviceJourneyId: trip.journeyId,
+    date: trip.date ?? date,
+    line: trip.line,
+    destination: headingOf(index, trip, position),
+    stop: { id: at.id, name: at.name },
+    platform: trip.platforms?.[position] ?? null,
+    aimed: momentAt(date, (trip.aimed ?? trip.times)[position]),
+    expected: momentAt(date, leaves),
+    passed: leaves < nowSeconds,
+  };
+}
+
+/** The vehicles of one stop in the order they leave. */
+export const inOrder = (choices: BoardingChoice[]): BoardingChoice[] =>
+  [...choices].sort((a, b) => new Date(a.expected).getTime() - new Date(b.expected).getTime() || a.line.localeCompare(b.line));
+
+/**
+ * Entur's forecast for the vehicles listed. Of a departure Entur lists twice,
+ * either journey may be the one that reports: both are asked about.
+ */
+export async function forecastOf(base: Timetable, listed: BoardingChoice[], entur: EnturQueryOptions): Promise<Map<string, Expected>> {
+  const keyOf = (journeyId: string, date: string) => `${journeyId}@${date}`;
+  const wanted = new Set(listed.map((choice) => keyOf(choice.serviceJourneyId, choice.date)));
+  const runs = new Set(base.trips.filter((trip) => wanted.has(keyOf(trip.journeyId, trip.date ?? base.date))).map(runKey));
+  const asked = new Map(
+    base.trips
+      .filter((trip) => runs.has(runKey(trip)))
+      .map((trip) => [keyOf(trip.journeyId, trip.date ?? base.date), { journeyId: trip.journeyId, date: trip.date ?? base.date }]),
+  );
+  return fetchExpectedOf([...asked.values()], base.date, entur);
+}
 
 /**
  * The vehicles a traveller who waits at a stop may board: every run in the
@@ -45,22 +82,11 @@ export function boardingInNetwork(index: SearchIndex, stopId: string, now: Date,
       const key = `${trip.journeyId}|${at.name}`;
       if (listed.has(key)) continue;
       listed.add(key);
-      const choice: BoardingChoice = {
-        serviceJourneyId: trip.journeyId,
-        date: trip.date ?? date,
-        line: trip.line,
-        destination: headingOf(index, trip, position),
-        stop: { id: at.id, name: at.name },
-        platform: trip.platforms?.[position] ?? null,
-        aimed: momentAt(date, (trip.aimed ?? trip.times)[position]),
-        expected: momentAt(date, leaves),
-        passed: leaves < nowSeconds,
-      };
-      byName.get(at.name)!.choices.push(choice);
+      byName.get(at.name)!.choices.push(choiceAt(index, trip, position, nowSeconds));
     }
   }
   return [...byName.values()]
-    .map((one) => ({ ...one, choices: one.choices.sort((a, b) => new Date(a.expected).getTime() - new Date(b.expected).getTime() || a.line.localeCompare(b.line)) }))
+    .map((one) => ({ ...one, choices: inOrder(one.choices) }))
     .filter((one) => one.choices.length > 0);
 }
 
@@ -80,11 +106,6 @@ export async function fetchBoardingInNetwork(
 ): Promise<BoardingStop[]> {
   const base = await timetableFor(network, date, entur);
   const scheduled = boardingInNetwork(indexTimetable(base, network.stops, network.limits.transferWalkMetres), stopId, now, LATE_SECONDS);
-  // Of a departure Entur lists twice, either journey may be the one that reports: both are asked about.
-  const listed = new Set(scheduled.flatMap((stop) => stop.choices.map((choice) => choice.serviceJourneyId)));
-  const runs = new Set(base.trips.filter((trip) => listed.has(trip.journeyId)).map(runKey));
-  const ids = [...new Set(base.trips.filter((trip) => runs.has(runKey(trip))).map((trip) => trip.journeyId))];
-  const midnight = osloMidnight(date);
-  const expected: Map<string, Expected> = ids.length ? await fetchExpected(ids, date, midnight, entur) : new Map();
+  const expected = await forecastOf(base, scheduled.flatMap((stop) => stop.choices), entur);
   return boardingInNetwork(indexTimetable(withRealtime(base, expected), network.stops, network.limits.transferWalkMetres), stopId, now);
 }

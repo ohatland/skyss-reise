@@ -70,10 +70,16 @@ export function indexTimetable(timetable: Timetable, stops: NetworkStop[], trans
     index.to[i] = timetable.trips[connection.trip].stops[connection.position + 1];
   });
 
-  const indexOf = new Map(timetable.stops.map((id, i) => [id, i]));
+  index.walks = walksBetween(timetable.stops, stops, transferWalkMetres);
+  return index;
+}
+
+/** For each stop of a timetable, by index, the stops within walking distance. */
+export function walksBetween(ids: string[], stops: NetworkStop[], transferWalkMetres: number): SearchIndex['walks'] {
+  const indexOf = new Map(ids.map((id, i) => [id, i]));
   const nameOf = new Map(stops.map((stop) => [stop.id, stop.name]));
   const links = walkLinks(stops, transferWalkMetres);
-  index.walks = timetable.stops.map((id) =>
+  return ids.map((id) =>
     (links.get(id) ?? []).flatMap((link) => {
       const to = indexOf.get(link.to);
       // Two stop places with one name are one place to the traveller, such as the sides of a terminal:
@@ -81,7 +87,17 @@ export function indexTimetable(timetable: Timetable, stops: NetworkStop[], trans
       return to === undefined ? [] : [{ to, seconds: nameOf.get(id) === nameOf.get(link.to) ? 0 : link.seconds }];
     }),
   );
-  return index;
+}
+
+/** The stops a trip can start or end at, with the walk of each, by the index a timetable has them under. */
+export function byStopIndex(ids: string[], access: Access): Map<number, number> {
+  const indexOf = new Map(ids.map((id, i) => [id, i]));
+  return new Map(
+    Object.entries(access).flatMap(([id, walk]) => {
+      const stop = indexOf.get(id);
+      return stop === undefined ? [] : [[stop, walk] as [number, number]];
+    }),
+  );
 }
 
 /** One vehicle ridden in a trip found by the search, with times in seconds from midnight of the timetable's date. */
@@ -153,7 +169,7 @@ export function rideOf(index: SearchIndex, t: number, on: number, off: number, b
 }
 
 /** Where a vehicle is headed as the traveller reads it at a stop of its run: the sign, where it is known, otherwise the last stop. */
-export function headingOf(index: SearchIndex, trip: TimetableTrip, position: number): string {
+export function headingOf(index: Pick<SearchIndex, 'stops'>, trip: TimetableTrip, position: number): string {
   return trip.signs?.[position] ?? index.stops[trip.stops[trip.stops.length - 1]].name;
 }
 

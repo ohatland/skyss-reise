@@ -69,3 +69,25 @@ export function nextVehicleOfChoice(choice: BoardingChoice): NextVehicle {
   const { serviceJourneyId, date, line, destination, stop, platform } = choice;
   return { serviceJourneyId, date, line, destination, stop, platform, departure: choice.expected };
 }
+
+/** A stop the traveller may have changed at, and the vehicles to pick there and at the stops around it. */
+export interface BoardingPlace {
+  /** The stop place where the traveller got off. */
+  id: string;
+  name: string;
+  /** The trip told the traveller to change here. */
+  told: boolean;
+  stops: BoardingStop[];
+}
+
+/** The heading over the vehicles of later legs, in the picker before a trip. */
+export const FURTHER_ALONG = 'Lenger fram på reisen';
+
+/**
+ * The place whose vehicles are shown: the one the traveller picked, otherwise
+ * the last one the trip told them to change at, otherwise the last one. `places`
+ * has the last one first. Null when there are none.
+ */
+export function placeShown(places: BoardingPlace[], picked: string | null): BoardingPlace | null {
+  return places.find((place) => place.id === picked) ?? places.find((place) => place.told) ?? places[0] ?? null;
+}

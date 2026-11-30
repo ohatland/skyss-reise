@@ -149,6 +149,14 @@ export default function OnBoardScreen() {
             <Text style={[styles.body, { color: theme.textSecondary }]}>Jeg har gått av</Text>
           </Pressable>
         )}
+        {!waiting && (
+          <Pressable
+            onPress={() => router.push({ pathname: '/ga-om-bord', params: { tripType: state.session.tripType, riding: '1' } })}
+            accessibilityRole="button"
+            style={[styles.button, styles.wide, styles.grow, { borderColor: theme.border }]}>
+            <Text style={[styles.body, { color: theme.text }]}>Gå om bord</Text>
+          </Pressable>
+        )}
         {waiting && vehicle?.gotOff && (
           <Pressable
             onPress={() =>

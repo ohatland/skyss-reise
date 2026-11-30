@@ -1,3 +1,4 @@
+import { osloMidnight } from '@/core/oslo-time';
 import { enturQuery, type EnturQueryOptions } from '@/entur/client';
 import type { Timetable, TimetableTrip } from '@/network/timetable';
 
@@ -65,6 +66,27 @@ export async function fetchExpected(
       const calls = response[`j${k}`]?.estimatedCalls;
       if (calls) found.set(id, toExpected(calls, midnight));
     });
+  }
+  return found;
+}
+
+/**
+ * Entur's forecast for vehicles of several service dates, kept as `withRealtime`
+ * reads it. A forecast is asked for by service date, and its times counted from
+ * the midnight the timetable counts from. One Entur has no forecast for is
+ * given an empty one, so that it is not asked about again.
+ */
+export async function fetchExpectedOf(
+  vehicles: { journeyId: string; date: string }[],
+  timetableDate: string,
+  options: EnturQueryOptions = {},
+): Promise<Map<string, Expected>> {
+  const midnight = osloMidnight(timetableDate);
+  const found = new Map<string, Expected>();
+  for (const date of new Set(vehicles.map((vehicle) => vehicle.date))) {
+    const ids = vehicles.filter((vehicle) => vehicle.date === date).map((vehicle) => vehicle.journeyId);
+    const answered = await fetchExpected(ids, date, midnight, options);
+    for (const id of ids) found.set(expectedKey(id, date, timetableDate), answered.get(id) ?? { calls: [], started: false, cancelled: false });
   }
   return found;
 }

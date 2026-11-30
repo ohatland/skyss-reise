@@ -63,6 +63,47 @@ describe('the trip on board', () => {
     expect(state.over).toBe(false);
   });
 
+  it('goes on with the vehicle the traveller picks without having said that they got off', async () => {
+    const { store } = boardThe50E();
+    await store.refresh(moment('15:50'));
+    expect(store.get()!.session.following.gotOffAt).toBeUndefined();
+    const picked = {
+      serviceJourneyId: 'journey:24',
+      date: '2026-11-16',
+      line: '24',
+      destination: 'Fyllingsdalen terminal',
+      stop: { id: mohlenpris.id, name: 'Møhlenpris' },
+      platform: null,
+      departure: at('15:58'),
+    };
+    expect(store.board(picked, moment('16:00'))).toBe(true);
+    const state = store.get()!;
+    expect(state.session.following).toEqual({ serviceJourneyId: 'journey:24', date: '2026-11-16', boardedAt: mohlenpris.id });
+    expect(state).toMatchObject({ boarded: { line: '24' }, plan: null, question: null, over: false });
+    // Where they got off is not known, and the two vehicles need not share a stop.
+    expect(state.log.legs[0].to).toBeNull();
+  });
+
+  it('ends the leg before at the stop the traveller picked the next vehicle from', async () => {
+    const { store } = boardThe50E();
+    await store.refresh(moment('15:50'));
+    const beside = { id: 'stop:beside', name: 'Dokken' };
+    const picked = { serviceJourneyId: 'journey:24', date: '2026-11-16', line: '24', destination: 'Fyllingsdalen terminal', stop: beside, platform: null, departure: at('15:58') };
+    expect(store.board(picked, moment('16:00'), mohlenpris.id)).toBe(true);
+    const { log } = store.get()!;
+    expect(log.legs[0].to).toEqual(expect.objectContaining({ id: mohlenpris.id }));
+    expect(log.legs[0].arrival).not.toBeNull();
+    expect(log.events.slice(-2).map((event) => event.kind)).toEqual(['gotOff', 'answer']);
+  });
+
+  it('leaves the leg as it is where the vehicle does not call at the stop', async () => {
+    const { store } = boardThe50E();
+    await store.refresh(moment('15:50'));
+    const picked = { serviceJourneyId: 'journey:24', date: '2026-11-16', line: '24', destination: 'x', stop: { id: 'y', name: 'y' }, platform: null, departure: at('15:58') };
+    store.board(picked, moment('16:00'), 'stop:elsewhere');
+    expect(store.get()!.log.legs[0].to).toBeNull();
+  });
+
   it('goes on with the vehicle the traveller picks while waiting, as a yes to having boarded it', () => {
     const { store } = boardThe50E();
     const before = store.get()!;

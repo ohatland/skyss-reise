@@ -8,6 +8,7 @@ import { log } from '@/logging/logger';
 import type { TripId } from '@/model/types';
 import type { FrontMemory } from '@/network/front';
 import { planInNetwork, type NetworkPlan } from '@/network/plan';
+import { noteChanges } from '@/network/seen-changes';
 import { tripKey } from '@/network/trip';
 import type { Network } from '@/network/types';
 import { loadNetworkFor } from '@/storage/one-off';
@@ -91,6 +92,7 @@ export function useNetworkPlan(tripType: TripId, options: { boarding?: boolean; 
       if (current.signal.aborted) return;
       memory.current[key] = plan.memory;
       latest[tripType] = { key: tripKey(tripType, network), plan };
+      noteChanges(tripKey(tripType, network), [...plan.trips, ...plan.left]);
       update({ plan, network, noNetwork: false, failed: false });
     })().catch((error: unknown) => {
       if (isAborted(error, current.signal)) return;

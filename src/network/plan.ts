@@ -1,11 +1,11 @@
-import { osloDate, osloMidnight } from '@/core/oslo-time';
+import { osloDate } from '@/core/oslo-time';
 import type { EnturQueryOptions } from '@/entur/client';
 import type { BoardingStop } from '@/core/boarding';
 import type { TripCard } from '@/core/trips';
 import { log } from '@/logging/logger';
 import type { TripId } from '@/model/types';
 import { CARDS_AHEAD_SECONDS, planFrontPage, type FrontMemory, type FrontPage } from '@/network/front';
-import { expectedKey, fetchExpected, withRealtime, type Expected } from '@/network/realtime';
+import { expectedKey, fetchExpectedOf, withRealtime, type Expected } from '@/network/realtime';
 import { indexTimetable, secondsInto } from '@/network/search';
 import { fetchTimetable, joinTimetables, type Timetable } from '@/network/timetable';
 import type { Point } from '@/network/geometry';
@@ -79,6 +79,14 @@ export function timetableFor(network: Network, date: string, options: EnturQuery
   return found;
 }
 
+/** The date's timetable, with the runs of the days beside it that are under way around this time of day. */
+export async function timetableAround(network: Network, date: string, nowSeconds: number, options: EnturQueryOptions = {}): Promise<Timetable> {
+  const own = await timetableFor(network, date, options);
+  const beside: Timetable[] = [];
+  for (const other of datesBeside(date, nowSeconds)) beside.push(await timetableFor(network, other, options));
+  return joinTimetables(own, beside, nowSeconds - 3600, nowSeconds + CARDS_AHEAD_SECONDS + TRIP_AHEAD_SECONDS);
+}
+
 export interface NetworkPlanDeps {
   entur?: EnturQueryOptions;
   /** What the last plan of the trip type left to remember. */
@@ -106,14 +114,10 @@ export async function planInNetwork(network: Network, tripType: TripId, now: Dat
   const date = osloDate(now);
   const nowSeconds = secondsInto(date, now);
   const started = Date.now();
-  const own = await timetableFor(network, date, entur);
-  const beside: Timetable[] = [];
-  for (const other of datesBeside(date, nowSeconds)) beside.push(await timetableFor(network, other, entur));
-  const base = joinTimetables(own, beside, nowSeconds - 3600, nowSeconds + CARDS_AHEAD_SECONDS + TRIP_AHEAD_SECONDS);
+  const base = await timetableAround(network, date, nowSeconds, entur);
   const timetableMs = Date.now() - started;
 
   const { origin, target, ends, fromPosition } = startOf(network, tripType, deps.position ?? null);
-  const midnight = osloMidnight(date);
 
   let searchMs = 0;
   let forecastMs = 0;
@@ -129,13 +133,7 @@ export async function planInNetwork(network: Network, tripType: TripId, now: Dat
     const unknown = found.lookUp.filter((vehicle) => !expected.has(expectedKey(vehicle.journeyId, vehicle.date, date)));
     if (unknown.length === 0) break;
     const fetching = Date.now();
-    // A forecast is asked for by service date, and its times counted from the midnight the search counts from.
-    for (const serviceDate of new Set(unknown.map((vehicle) => vehicle.date))) {
-      const ids = unknown.filter((vehicle) => vehicle.date === serviceDate).map((vehicle) => vehicle.journeyId);
-      const answered = await fetchExpected(ids, serviceDate, midnight, entur);
-      // One Entur has no forecast for is not asked about again.
-      for (const id of ids) expected.set(expectedKey(id, serviceDate, date), answered.get(id) ?? { calls: [], started: false, cancelled: false });
-    }
+    for (const [key, one] of await fetchExpectedOf(unknown, date, entur)) expected.set(key, one);
     forecastMs += Date.now() - fetching;
   }
 

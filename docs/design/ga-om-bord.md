@@ -48,3 +48,31 @@ Velgeren leser alltid fra rutenettet, også før en reise. Reglene over står, m
 - Sanntid hentes for alle bussene i listen, ikke bare dem i kortene som vises på forsiden.
 - Uten rutenett står det «Rutenettet er ikke bygget ennå.»
 - Bussene som har passert, følger forsidens regel: fra den siste holdeplassen innen rekkevidde, i fem minutter.
+
+## Busser lenger ut på reisen (30. november 2026)
+
+Brukerens ønske: «hvis jeg har glemt å trykke at jeg har gått på og av en buss, når jeg ikke opp miligheten for å gå på en buss for "neste legg", så feks hvis jeg tar 410, går av på freida framser, og går på 24, kan jeg ikke velge å gå på 24 direkte fra appen, det vil jeg kunne gjøre». Forslaget ble lagt fram med skisse i samtalen og godkjent med «Ja, bygg det».
+
+### Om bord på en buss
+
+- **«Gå om bord» står ved siden av «Jeg har gått av»** hele reisen, ikke bare mens brukeren venter.
+- **Velgeren viser bussene fra holdeplassene bussen har kommet til** etter påstigning. Holdeplasser i gangavstand er med: 24 går fra «Frieda Fasmer», 125 m fra «Frieda Fasmer rv. 555» der 410 stopper.
+- **En buss som har gått, vises hvis den gikk etter at brukeren var på holdeplassen,** inntil 30 minutter tilbake, med «passert». Busser de neste 15 minuttene er også med.
+- **Bare busser som fører fram vises,** regnet fra der bussen er nå.
+- **Holdeplassnavnene står øverst,** den siste først, og et trykk viser bussene derfra. Den planen sa bytte på, er valgt fra start, ellers den siste. Det erstattet «de tre siste holdeplassene, resten bak «Tidligere holdeplasser»» samme kveld: bussen kjører videre etter at brukeren har gått av, og kvart over et bytte på Frieda Fasmer lå den holdeplassen under 114 rader. Brukeren valgte «Navn øverst» blant tre forslag.
+- **Et valg fortsetter reisen** på den bussen, og turloggen får at brukeren gikk av på holdeplassen som var valgt. Det tas som et ja på «Er du på {linje} nå?». Brukeren trenger ikke svare på om han gikk av.
+
+### På forsiden
+
+- **Velgeren har «Lenger fram på reisen» nederst:** bussene fra byttestedene i forsidens kort, med de samme tidsreglene og navnene øverst. Et bytte i det øverste kortet er valgt fra start. Et valg starter om bord derfra.
+- **Byttestedene huskes en time,** fra kortene som har vært vist, siden kortet for en buss forsvinner kort tid etter at den har gått.
+
+### Mine valg, ikke brukerens ord
+
+- En holdeplass regnes som nådd ett minutt før den er det etter prognosen, og en buss kan ha gått inntil ett minutt før brukeren var der. Målingene henger litt etter.
+- Ved en holdeplass står den der færrest linjer stopper, først. Slik står 24 øverst, som i skissen, og ikke under elleve andre busser.
+- En buss vises én gang per holdeplass, også når den går fra flere av dem. En holdeplass i gangavstand av to er med under begge.
+- En buss som bare fører fram ved at brukeren kjører tilbake forbi holdeplassen den gikk fra, vises ikke. Det gjelder holdeplasser med samme navn. Snur han en annen vei, vises den fortsatt: den han sitter på skal ikke falle ut.
+- Sanntid hentes bare for holdeplassen som er valgt.
+- Byttestedene huskes bare i minnet, så lenge appen er åpen, og bare for reisen som ble vist sist. Bare kortene som vises er med, ikke dem bak «Vis flere».
+- Rundt midnatt er bussene fra døgnet før og etter med, som på forsiden.

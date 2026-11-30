@@ -227,6 +227,23 @@ export function observeVehicle(log: TripLog, vehicle: FollowedVehicle): TripLog 
 }
 
 /**
+ * Where the traveller got off the vehicle they were on, as told by where they
+ * say they boarded the next: the log cannot read it from the two vehicles when
+ * they share no stop. Nothing when it is known already, or the vehicle does not
+ * call there.
+ */
+export function endLeg(log: TripLog, stopId: string, at: Date): TripLog {
+  const last = log.legs[log.legs.length - 1];
+  const alighted = routeStop(log.vehicle, stopId);
+  if (!last || last.to || !alighted || !log.vehicle || !sameVehicle(last, log.vehicle)) return log;
+  return {
+    ...log,
+    legs: [...log.legs.slice(0, -1), { ...last, to: alighted.stop, toPlatform: alighted.platform, arrival: alighted.arrival }],
+    events: [...log.events, { kind: 'gotOff', at: at.toISOString(), line: last.line, stop: alighted.stop }],
+  };
+}
+
+/**
  * Takes in what the app shows at one moment. A vehicle other than the one the
  * log has the traveller on is a change of vehicle: where they got off is what
  * the app was told, otherwise where a card had this change made, otherwise the

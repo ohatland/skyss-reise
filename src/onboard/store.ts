@@ -16,7 +16,7 @@ import {
   type OnBoardSession,
   type Question,
 } from '@/onboard/session';
-import { finishLog, logAnswer, observe, startLog, type TripLog } from '@/onboard/trip-log';
+import { endLeg, finishLog, logAnswer, observe, startLog, type TripLog } from '@/onboard/trip-log';
 
 /** A trip on board as the screen shows it, kept apart from the screen so that it lasts while the app is open. */
 export interface OnBoardState {
@@ -164,9 +164,11 @@ export function createOnBoardStore(look: Look = refresh) {
     /**
      * The traveller, waiting at a stop, says which vehicle they have boarded.
      * It is taken as a yes to "Er du på {linje} nå?" for that vehicle, so the
-     * trip goes on with what it remembers. False when no trip is going.
+     * trip goes on with what it remembers. With `gotOffAt`, they had not said
+     * that they got off the vehicle before, and did so at that stop. False when
+     * no trip is going.
      */
-    board(vehicle: NextVehicle, now: Date = new Date()): boolean {
+    board(vehicle: NextVehicle, now: Date = new Date(), gotOffAt: string | null = null): boolean {
       if (!state || state.over) return false;
       stopLooking();
       const given: Answer = { question: { kind: 'boarded', vehicle }, yes: true, source: 'traveller', at: now.toISOString() };
@@ -176,7 +178,7 @@ export function createOnBoardStore(look: Look = refresh) {
         boarded: { line: vehicle.line, destination: vehicle.destination },
         plan: null,
         question: null,
-        log: logAnswer(state.log, given),
+        log: logAnswer(gotOffAt ? endLeg(state.log, gotOffAt, now) : state.log, given),
       });
       return true;
     },

@@ -1,4 +1,4 @@
-import { boardingOfChoice, choiceDestination, choiceTimes, describeChoice } from '@/core/boarding';
+import { boardingOfChoice, choiceDestination, choiceTimes, describeChoice, placeShown } from '@/core/boarding';
 import type { BoardingChoice } from '@/core/boarding';
 
 const choice = (overrides: Partial<BoardingChoice> = {}): BoardingChoice => ({
@@ -46,5 +46,18 @@ describe('boardingOfChoice', () => {
       line: '410',
       destination: 'Bergen busstasjon',
     });
+  });
+});
+
+describe('placeShown', () => {
+  const place = (id: string, told = false) => ({ id, name: id, told, stops: [] });
+  const places = [place('town'), place('lyngbo'), place('frieda', true), place('storavatnet', true)];
+
+  it('is the one picked, otherwise the last one told of, otherwise the last one', () => {
+    expect(placeShown(places, 'storavatnet')?.id).toBe('storavatnet');
+    expect(placeShown(places, null)?.id).toBe('frieda');
+    expect(placeShown(places, 'gone')?.id).toBe('frieda');
+    expect(placeShown(places.slice(0, 2), null)?.id).toBe('town');
+    expect(placeShown([], 'town')).toBeNull();
   });
 });

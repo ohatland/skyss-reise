@@ -4,7 +4,7 @@ import { holdsWithMargin, isComfortable, rankTrips, type PlannedTrip, type RideR
 import type { JourneyCall } from '@/entur/journey';
 import type { TripEnds, TripId } from '@/model/types';
 import { toTripCard } from '@/network/cards';
-import { earliestFinder, headingOf, momentAt, secondsInto, type FoundRide, type SearchIndex } from '@/network/search';
+import { byStopIndex, earliestFinder, headingOf, momentAt, secondsInto, type FoundRide, type SearchIndex } from '@/network/search';
 import { oneOfEachRun } from '@/network/timetable';
 import type { Access, NetworkStop } from '@/network/types';
 import { cardsAroundPlan, heldFrom, type OnBoardPlan, type PlanMemory, type PlanReason } from '@/onboard/follow';
@@ -152,11 +152,7 @@ export function planOnBoardInNetwork(input: NetworkOnBoardInput): NetworkOnBoard
   const midnight = now.getTime() - nowSeconds * 1000;
   const seconds = (time: string) => (ms(time) - midnight) / 1000;
   const stopIndex = new Map(index.timetable.stops.map((id, i) => [id, i]));
-  const target = new Map<number, number>();
-  for (const [id, walk] of Object.entries(input.target)) {
-    const stop = stopIndex.get(id);
-    if (stop !== undefined) target.set(stop, walk);
-  }
+  const target = byStopIndex(index.timetable.stops, input.target);
 
   // The vehicle the traveller is on, as Entur follows it. Its own run in the timetable is not one to change to,
   // and neither is a run with the same timetable, which is the same departure listed twice.
